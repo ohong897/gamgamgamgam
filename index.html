@@ -207,6 +207,75 @@ async function itunes(params) {
     return jsonp(url); // fallback when CORS blocks fetch (e.g. opened from file://)
   }
 }
+
+/* Guess-box search: iTunes allows ~20 searches/min per person, so cache, dedupe,
+   time out, back off when blocked, and fall back to songs we already have. */
+const songCache = new Map();   // term -> slim songs
+const searchInflight = new Map();
+let searchCooldownUntil = 0;
+const searchTokens = term => stripMarks(term).toLowerCase().replace(/[^a-z0-9$ ]/g, ' ').split(/\s+/).filter(Boolean);
+const songMatches = (t, tokens) => { const hay = stripMarks(t.artist + ' ' + t.title).toLowerCase(); return tokens.every(tok => hay.includes(tok)); };
+function localSongMatches(term, max) {
+  const tokens = searchTokens(term);
+  if (!tokens.length) return [];
+  const out = [], seen = new Set();
+  const pools = [...Object.values(poolMem), ...songCache.values()];
+  for (const list of pools) for (const t of list) {
+    if (!t || !t.title || !songMatches(t, tokens)) continue;
+    const k = songKey(t); if (seen.has(k)) continue; seen.add(k); out.push(t);
+    if (out.length >= max) return out;
+  }
+  return out;
+}
+async function fetchJSONTimed(url, ms) {
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => ctl && ctl.abort(), ms);
+  try {
+    const r = await fetch(url, ctl ? { signal: ctl.signal } : undefined);
+    if (r.status === 403 || r.status === 429) { const e = new Error('rate'); e.rate = true; throw e; }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+async function searchOnce(term) {
+  const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ country: 'US', media: 'music', term, entity: 'song', limit: 25 }).toString();
+  try { return await fetchJSONTimed(url, 6000); }
+  catch (e) {
+    if (e.rate || (e.name === 'AbortError')) throw e;
+    return jsonp(url); // CORS-blocked fetch (blocked replies have no CORS headers) -> try JSONP once
+  }
+}
+function searchSongs(term) {
+  const key = term.toLowerCase();
+  if (songCache.has(key)) return Promise.resolve(songCache.get(key));
+  if (searchInflight.has(key)) return searchInflight.get(key);
+  const p = (async () => {
+    let lastErr;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const wait = searchCooldownUntil - Date.now();
+      if (wait > 0) await new Promise(r => setTimeout(r, Math.min(wait, 4000)));
+      try {
+        const data = await searchOnce(term);
+        const list = (data.results || []).filter(r => r.kind === 'song').map(slim);
+        songCache.set(key, list);
+        if (songCache.size > 300) songCache.delete(songCache.keys().next().value);
+        return list;
+      } catch (e) {
+        lastErr = e;
+        searchCooldownUntil = Date.now() + (e.rate ? 8000 : 2500);
+      }
+    }
+    // Still failing: reuse a cached shorter search that covers this one ("drak" for "drake god").
+    const tokens = searchTokens(term);
+    for (let n = key.length - 1; n >= 3; n--) {
+      const prev = songCache.get(key.slice(0, n).trim());
+      if (prev) { const hit = prev.filter(t => songMatches(t, tokens)); if (hit.length) return hit; }
+    }
+    throw lastErr;
+  })().finally(() => searchInflight.delete(key));
+  searchInflight.set(key, p);
+  return p;
+}
 const slim = t => ({
   id: t.trackId, title: t.trackName, artist: t.artistName, album: t.collectionName,
   art: t.artworkUrl100, preview: t.previewUrl, year: (t.releaseDate || '').slice(0, 4), url: t.trackViewUrl
@@ -601,28 +670,34 @@ function GuessBox({ onGuess, disabled }) {
     const term = q.trim();
     if (term.length < 2) { setResults([]); setLoading(false); setError(''); return; }
     const id = ++reqId.current;
+    // Instant: songs from catalogs already loaded this session (no network needed).
+    const local = localSongMatches(term, 6);
+    const show = remote => {
+      const seen = new Set(), list = [];
+      for (const r of [...local, ...remote]) {
+        const k = songKey(r); if (seen.has(k)) continue; seen.add(k); list.push(r);
+        if (list.length >= 10) break;
+      }
+      setResults(list); setOpen(true); setHi(h => (list.length ? Math.max(0, Math.min(h, list.length - 1)) : -1));
+      return list;
+    };
+    const cached = songCache.get(term.toLowerCase());
+    if (cached) { show(cached); setError(''); setLoading(false); return; }
+    show([]); setError('');
+    if (term.length < 3) { setLoading(false); return; } // 2 letters: local only, saves iTunes requests
     setLoading(true);
     const t = setTimeout(async () => {
       try {
-        const data = await itunes({ term, entity: 'song', limit: 25 });
+        const remote = await searchSongs(term);
         if (id !== reqId.current) return;
-        const seen = new Set(), list = [];
-        // Loaded artist catalogs first: iTunes search ranking is weak for "artist + title" queries.
-        const tokens = stripMarks(term).toLowerCase().replace(/[^a-z0-9$ ]/g, ' ').split(/\s+/).filter(Boolean);
-        const local = Object.values(poolMem).flat().filter(t => {
-          const hay = stripMarks(t.artist + ' ' + t.title).toLowerCase();
-          return tokens.every(tok => hay.includes(tok));
-        }).slice(0, 5);
-        const remote = (data.results || []).filter(r => r.kind === 'song').map(slim);
-        for (const r of [...local, ...remote]) {
-          const k = songKey(r); if (seen.has(k)) continue; seen.add(k); list.push(r);
-          if (list.length >= 10) break;
-        }
-        setResults(list); setError(''); setOpen(true); setHi(list.length ? 0 : -1);
+        show(remote); setError('');
       } catch (e) {
-        if (id === reqId.current) { setResults([]); setError("Search isn't responding. Try again in a moment."); }
+        if (id !== reqId.current) return;
+        setError(local.length
+          ? "iTunes is slow right now, showing songs we already know. Keep typing or try again in a few seconds."
+          : "Search isn't responding (iTunes is busy). Wait a few seconds and type again.");
       } finally { if (id === reqId.current) setLoading(false); }
-    }, 280);
+    }, 450);
     return () => clearTimeout(t);
   }, [q, sel]);
 
@@ -664,8 +739,9 @@ function GuessBox({ onGuess, disabled }) {
       </div>
       {open && (results.length > 0 || error || (!loading && q.trim().length >= 2)) && !sel && (
         <ul className="absolute z-30 left-0 right-0 mt-2 rounded-xl bg-[#18181c] border border-line shadow-2xl shadow-black/60 max-h-80 overflow-auto py-1" role="listbox">
-          {error && <li className="px-4 py-3 text-sm text-miss">{error}</li>}
-          {!error && results.length === 0 && <li className="px-4 py-3 text-sm text-muted">No songs match "{q.trim()}".</li>}
+          {error && <li className={`px-4 py-3 text-sm ${results.length ? 'text-muted' : 'text-miss'}`}>{error}</li>}
+          {!error && results.length === 0 && <li className="px-4 py-3 text-sm text-muted">{q.trim().length < 3 ? 'Keep typing…' : `No songs match "${q.trim()}".`}</li>}
+          {!error && loading && results.length > 0 && <li className="px-4 py-1.5 text-[11px] text-dim">Searching iTunes for more…</li>}
           {results.map((r, i) => (
             <li key={r.id} role="option" aria-selected={i === hi}
               onMouseDown={e => { e.preventDefault(); pick(r); }}
