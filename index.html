@@ -1,0 +1,2547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Half Second</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Press+Start+2P&family=DotGothic16&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          bg: '#04101c', surface: '#0a1a2b', raised: '#11253b', line: '#1d3753',
+          fg: '#eef6ff', muted: '#93a9c4', dim: '#58708f', sea: '#38e1ff', kelp: '#2dd4bf',
+          accent: '#ff5a1f', accent2: '#ff8a3d',
+          hit: '#1ed760', near: '#f5c542', miss: '#ef4b5a', hot: '#ff3d81', violet: '#8b5cf6'
+        },
+        fontFamily: {
+          display: ['Unbounded', 'system-ui', 'sans-serif'],
+          sans: ['Manrope', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'ui-monospace', 'Consolas', 'monospace']
+        }
+      }
+    }
+  };
+</script>
+<style>
+  /* Layout: one centered column, a waveform "player card" on top, guesses and search below. */
+  /* Deep-sea arcade: page sinks from a lit teal surface into black water; coral + bioluminescent cyan accents. */
+  :root { color-scheme: dark; --bg:#04101c; --accent:#ff5a1f; --accent2:#ff8a3d; --sea:#38e1ff; }
+  html { background: #020812; }
+  body { background: linear-gradient(180deg,#0d3650 0%,#082238 22%,#051423 55%,#02070f 100%) fixed; color: #eef6ff; min-height: 100vh; }
+  @keyframes rise { 0% { transform: translate(0,0); opacity: 0; } 10% { opacity: .9; } 100% { transform: translate(var(--sway), -115vh); opacity: 0; } }
+  .bubble { position: absolute; bottom: -24px; border-radius: 50%; border: 1px solid rgba(170,230,255,.35);
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.45), rgba(120,210,255,.06) 60%); animation: rise linear infinite; }
+  @keyframes rays { 0%,100% { opacity: .35; transform: skewX(-12deg) translateX(0); } 50% { opacity: .6; transform: skewX(-12deg) translateX(30px); } }
+  .ray { position: absolute; top: -10%; width: 90px; height: 70vh; background: linear-gradient(180deg, rgba(140,230,255,.18), transparent); filter: blur(8px); animation: rays 9s ease-in-out infinite; }
+  .glass { background: linear-gradient(180deg, rgba(20,48,78,.72), rgba(8,24,42,.78)); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  @keyframes sonar { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(2.2); opacity: 0; } }
+  .sonar { position: absolute; inset: 0; border-radius: 9999px; border: 2px solid rgba(56,225,255,.6); animation: sonar 1.6s ease-out infinite; pointer-events: none; }
+  /* Anime Atlas: 8-bit travel look. Blocky Japanese-friendly body font, arcade font for titles, square boxes with hard shadows. */
+  .pixel { font-family: 'DotGothic16', 'MS Gothic', monospace; -webkit-font-smoothing: none; }
+  .pixel .font-display, .pixel .font-sans { font-family: 'DotGothic16', 'MS Gothic', monospace !important; letter-spacing: .02em; }
+  .pixel .font-mono, .pixel .font-px { font-family: 'Press Start 2P', 'DotGothic16', monospace !important; letter-spacing: 0; line-height: 1.6; }
+  .pixel .rounded-2xl, .pixel .rounded-xl, .pixel .rounded-lg, .pixel .rounded-full, .pixel .rounded-md, .pixel .rounded { border-radius: 0 !important; }
+  .pixel section, .pixel .glass { box-shadow: 6px 6px 0 rgba(0,0,0,.55); border-width: 2px !important; }
+  .pixel button { box-shadow: 4px 4px 0 rgba(0,0,0,.6) !important; border-width: 2px; transition: transform .05s; }
+  .pixel button:active { transform: translate(2px,2px); box-shadow: 2px 2px 0 rgba(0,0,0,.6) !important; }
+  .pixel input { border-radius: 0 !important; border-width: 2px !important; font-family: 'DotGothic16', monospace; }
+  .pixel img { image-rendering: pixelated; }
+  .pixel-canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; width: 100%; height: auto; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .blink { animation: blink 1s steps(1) infinite; }
+  @keyframes timerPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+  .tick-urgent { animation: timerPulse .5s ease-in-out infinite; }
+  body { margin: 0; font-family: Manrope, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  input[type=range] { accent-color: var(--accent); }
+  .shimmer { background: linear-gradient(90deg,#1d1d22 0%,#2a2a31 50%,#1d1d22 100%); background-size: 200% 100%; animation: sh 1.2s linear infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .glow { filter: blur(60px) saturate(1.4); opacity: .45; }
+  @keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .pop { animation: pop .35s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes shake { 10%,90%{transform:translateX(-2px)} 20%,80%{transform:translateX(4px)} 30%,50%,70%{transform:translateX(-7px)} 40%,60%{transform:translateX(7px)} }
+  .shake { animation: shake .45s cubic-bezier(.36,.07,.19,.97) both; }
+  @keyframes floatUp { 0%{opacity:0; transform:translate(-50%,10px) scale(.7)} 15%{opacity:1; transform:translate(-50%,0) scale(1.15)} 100%{opacity:0; transform:translate(-50%,-70px) scale(1)} }
+  .float-up { animation: floatUp 1.4s ease-out forwards; }
+  @keyframes bob { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(.5)} }
+  .bob { transform-origin: bottom; animation: bob .55s ease-in-out infinite; }
+  @keyframes drift { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(40px,-30px) scale(1.15)} }
+  .blob { position: fixed; border-radius: 50%; filter: blur(100px); opacity: .20; pointer-events: none; z-index: 0; animation: drift 20s ease-in-out infinite; }
+  @keyframes stamp { 0%{transform:scale(2.4) rotate(-16deg); opacity:0} 60%{transform:scale(.9) rotate(-7deg); opacity:1} 100%{transform:scale(1) rotate(-7deg); opacity:1} }
+  .stamp { animation: stamp .5s cubic-bezier(.2,.8,.2,1) .2s both; }
+  @keyframes vinyl { to { transform: rotate(360deg); } }
+  @keyframes glint { 0%{background-position:0% 50%} 100%{background-position:200% 50%} }
+  .xp-fill { background: linear-gradient(90deg,#ff5a1f,#ff3d81,#8b5cf6,#ff5a1f); background-size: 200% 100%; animation: glint 3s linear infinite; }
+  .grad-text { background: linear-gradient(90deg,#ff8a3d,#ff3d81 55%,#a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  @media (prefers-reduced-motion: reduce) { .shimmer, .pop, .shake, .float-up, .bob, .blob, .stamp, .xp-fill, .bubble, .ray, .sonar, .tick-urgent { animation: none; } .bubble { display: none; } }
+  :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+  ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: #2a2a31; border-radius: 8px; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useCallback, useMemo } = React;
+
+/* ---------------- Config ---------------- */
+const STAGES = [0.5, 1, 2, 3, 5];          // unlocked seconds per attempt
+const SNIPPET_SPAN = 5;                     // waveform length during guessing
+const FULL_SPAN = 30;                       // iTunes preview length
+const MIN_RELEASE = '2016-01-01';
+const GAME_NAME = 'Half Second';
+
+/* ---------------- Scoring ---------------- */
+const POINTS = [1000, 700, 450, 250, 100];   // per attempt you got it on
+const ARTIST_BONUS = 50;                      // consolation: missed, but named the artist
+const STREAK_STEP = 50, STREAK_CAP = 300;     // +50 per win in a row after the first
+const LEVELS = [
+  [0, 'Aux Cord Intern'], [1500, 'Playlist Curator'], [4000, 'Shazam Speedrunner'], [8000, 'Crate Digger'],
+  [14000, 'Leak Hunter'], [22000, 'Tastemaker'], [32000, 'A&R'], [45000, 'Ear of God']
+];
+function levelFor(xp) {
+  let i = 0;
+  while (i + 1 < LEVELS.length && xp >= LEVELS[i + 1][0]) i++;
+  return { i, name: LEVELS[i][1], floor: LEVELS[i][0], next: LEVELS[i + 1] ? LEVELS[i + 1][0] : null };
+}
+function scoreRound(st, g, streakAfter) {
+  if (st === 'won') {
+    const base = POINTS[g.length - 1];
+    const streak = Math.min(STREAK_CAP, Math.max(0, streakAfter - 1) * STREAK_STEP);
+    return { base, streak, artist: 0, total: base + streak };
+  }
+  const artist = g.some(x => x.type === 'artist') ? ARTIST_BONUS : 0;
+  return { base: 0, streak: 0, artist, total: artist };
+}
+const WIN_LINES = [
+  ['Half a second?! Ear of God.', 'Instant ID. Actually unreal.', 'You heard one note. ONE.'],
+  ['One second flat. Certified plug.', "That's a day-one fan right there.", 'Barely needed it.'],
+  ['Two seconds. Respectable.', 'Locked in.', 'Solid ears.'],
+  ['Got there. It counts.', 'Took a minute, but okay.', 'The vibes came through.'],
+  ['Clutch on the last clip.', 'Buzzer beater!', 'Down to the wire.']
+];
+const LOSS_LINES = ['Took an L on this one.', 'Skill issue (respectfully).', 'Run it back.', 'Aux privileges revoked.', 'Your friends will hear about this.'];
+const GIVEUP_LINES = ['Folded. Bold strategy.', 'White flag waved.', 'No shame. Okay, a little shame.'];
+const pickLine = arr => arr[Math.floor(Math.random() * arr.length)];
+const fmtNum = n => n.toLocaleString('en-US');
+
+const CORE_ARTISTS = ['Drake','PARTYNEXTDOOR','Future','Playboi Carti','Nettspend','OsamaSon','Lucy Bedroque','Kuru','Daniel Caesar','SZA','Joji','Keshi'];
+const EXTRA_ARTISTS = ['Brent Faiyaz','Don Toliver','Travis Scott','The Weeknd','Frank Ocean','Ken Carson','Destroy Lonely','Yeat','Lil Uzi Vert','21 Savage','Summer Walker','Bryson Tiller','6LACK','Giveon','Steve Lacy','Tyler, The Creator','Kendrick Lamar','Jhené Aiko','Kali Uchis','Che','Homixide Gang','Ravyn Lenae','Dijon',
+  'glaive','Joon','starfall','bixby','Tiffany Day','jaydes','prettifun','xaviersobased','2hollis'];
+
+// Category filters for Endless. An artist can sit in more than one.
+const ARTIST_TAGS = {
+  rap: ['Drake','Future','Playboi Carti','Travis Scott','Ken Carson','Destroy Lonely','Yeat','Lil Uzi Vert','21 Savage','Kendrick Lamar','Tyler, The Creator','Don Toliver','Nettspend','OsamaSon','xaviersobased','Che','Homixide Gang','prettifun','jaydes','Lucy Bedroque','Kuru','2hollis'],
+  rnb: ['PARTYNEXTDOOR','Daniel Caesar','SZA','Brent Faiyaz','The Weeknd','Frank Ocean','Summer Walker','Bryson Tiller','6LACK','Giveon','Steve Lacy','Jhené Aiko','Kali Uchis','Ravyn Lenae','Dijon','Joji','Keshi','Tiffany Day','Joon','starfall','bixby'],
+  underground: ['Nettspend','OsamaSon','Lucy Bedroque','Kuru','xaviersobased','Che','Homixide Gang','prettifun','jaydes','glaive','2hollis','Joon','starfall','bixby','Tiffany Day'],
+  asian: ['Joji','Keshi','Joon','starfall','bixby']
+};
+const CATEGORIES = [
+  { key: 'all', label: 'All' }, { key: 'rap', label: 'Rap' }, { key: 'rnb', label: 'R&B' },
+  { key: 'underground', label: 'Underground' }, { key: 'asian', label: 'Asian Artists' }, { key: 'custom', label: 'My Picks' }
+];
+const DEFAULT_ARTISTS = [...CORE_ARTISTS, ...EXTRA_ARTISTS];
+
+/* ---------------- Utils ---------------- */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+function hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function shuffle(arr, rng) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+function todayStr(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function yesterdayStr() { const d = new Date(); d.setDate(d.getDate() - 1); return todayStr(d); }
+function dayNumber(ds) { const [y, m, d] = ds.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(2026, 0, 1)) / 86400000) + 1; }
+const stripMarks = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const fmtSec = s => s < 10 && s % 1 ? s.toFixed(1) + 's' : Math.round(s) + 's';
+const fmtClock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function splitArtists(s) {
+  return stripMarks(s).toLowerCase()
+    .replace(/tyler,\s*the creator/g, 'tyler the creator')
+    .split(/\s*(?:,|&|\band\b|\bx\b|\bfeat\.?|\bft\.?|\bwith\b)\s*/)
+    .map(x => x.replace(/[^a-z0-9$ ]/g, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+const artistsOverlap = (a, b) => { const B = splitArtists(b); return splitArtists(a).some(x => B.includes(x)); };
+function normTitle(t) {
+  return stripMarks(t).toLowerCase()
+    .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '')
+    .replace(/\s+-\s+.*$/, '')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+const songKey = t => normTitle(t.title) + '|' + (splitArtists(t.artist)[0] || '');
+const isSameSong = (a, b) => a.id === b.id || (normTitle(a.title) === normTitle(b.title) && artistsOverlap(a.artist, b.artist));
+const bigArt = url => (url || '').replace(/\d+x\d+bb/, '600x600bb');
+
+/* ---------------- iTunes API ---------------- */
+let jsonpSeq = 0;
+function jsonp(url) {
+  return new Promise((resolve, reject) => {
+    const cb = '__itunes_cb_' + (++jsonpSeq);
+    const s = document.createElement('script');
+    const timer = setTimeout(() => { cleanup(); reject(new Error('iTunes took too long to answer.')); }, 12000);
+    function cleanup() { clearTimeout(timer); window[cb] = () => {}; s.remove(); }
+    window[cb] = data => { cleanup(); resolve(data); };
+    s.onerror = () => { cleanup(); reject(new Error("Couldn't reach the iTunes Search API.")); };
+    s.src = url + '&callback=' + cb;
+    document.body.appendChild(s);
+  });
+}
+async function itunes(params) {
+  const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ country: 'US', media: 'music', ...params }).toString();
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } catch (e) {
+    return jsonp(url); // fallback when CORS blocks fetch (e.g. opened from file://)
+  }
+}
+const slim = t => ({
+  id: t.trackId, title: t.trackName, artist: t.artistName, album: t.collectionName,
+  art: t.artworkUrl100, preview: t.previewUrl, year: (t.releaseDate || '').slice(0, 4), url: t.trackViewUrl
+});
+
+const BAD_TITLE = /\b(instrumental|sped up|slowed|karaoke|acapella|a cappella|remix|skit|reverb)\b/i;
+const BAD_ALBUM = /\b(instrumental|sped up|slowed|karaoke|remixes)\b/i;
+const poolMem = {};
+const POOL_TTL = 12 * 3600 * 1000;
+
+// iTunes artist IDs for the default list (name search alone misses most tracks for newer artists).
+const ARTIST_IDS = {
+  'drake': 271256, 'partynextdoor': 666648192, 'future': 128050210, 'playboi carti': 982372505,
+  'nettspend': 1662047435, 'osamason': 1580316111, 'lucy bedroque': 1734729660, 'kuru': 1548508786,
+  'daniel caesar': 1019899019, 'sza': 605800394, 'joji': 1258279972, 'keshi': 430144465,
+  'brent faiyaz': 960127446, 'don toliver': 1237012992, 'travis scott': 549236696, 'the weeknd': 479756766,
+  'frank ocean': 442122051, 'ken carson': 1434801023, 'destroy lonely': 1344665482, 'yeat': 1318094493,
+  'lil uzi vert': 940710524, '21 savage': 894820464, 'summer walker': 990402287, 'bryson tiller': 642591128,
+  '6lack': 1016633280, 'giveon': 1070668868, 'steve lacy': 1210275020, 'tyler, the creator': 420368335,
+  'kendrick lamar': 368183298, 'jhené aiko': 198431322, 'kali uchis': 894731301, 'che': 1586243773,
+  'homixide gang': 1565025798, 'ravyn lenae': 1044417443, 'dijon': 1292964044,
+  'glaive': 1465672438, 'joon': 1515228137, 'starfall': 1554934333, 'bixby': 1539703709,
+  'tiffany day': 1125468067, 'jaydes': 1555857227, 'prettifun': 1755650335, 'xaviersobased': 1540848340,
+  '2hollis': 1535847112
+};
+// Hand-picked hits (2016+) for the bigger artists. Matched loosely on title, so "(feat. …)" etc. don't matter.
+const HITS = {
+  'drake': "God's Plan|In My Feelings|Nice For What|One Dance|Passionfruit|Fake Love|Controlla|Too Good|Toosie Slide|Laugh Now Cry Later|Way 2 Sexy|Knife Talk|Jimmy Cooks|Rich Flex|Search & Rescue|First Person Shooter|IDGAF|Nonstop|Mob Ties|Emotionless|Chicago Freestyle|Wants and Needs|What's Next|Champagne Poetry|Massive|Falling Back|Slime You Out|8am in Charlotte|Fair Trade|Girls Want Girls|Gimme a Hug|Nokia|Sticky|Spin Bout U|Calling My Name|Polar Opposites",
+  'partynextdoor': "Come and See Me|Not Nice|Only U|Loyal|Believe It|Split Decision|Resentment|Nobody|Real Woman|Her Old Friends|Moth Balls|Somebody Loves Me|Something About You|Die Trying|Greedy|For Certain|Make It To The Morning|Persuasion",
+  'future': "Mask Off|Low Life|Life Is Good|Wait For U|Draco|Used to This|Too Comfortable|Like That|Type Shit|Puffin On Zootiez|Crushed Up|Worst Day|Selfish|Fine China|I'm Dat N***a|Solo|Mo Money|Accepting My Flaws|Hallucinating|Keep It Burnin",
+  'playboi carti': "Magnolia|Shoota|Long Time|Sky|Stop Breathing|Vamp Anthem|Rockstar Made|Go2DaMoon|New Tank|Location|wokeuplikethis*|Poke It Out|Evil J0rdan|All Red|Fomdj|Crush|Good Credit|Kpop|Mojo Jojo|Lean 4 Real|R.I.P.|Old Money|Pissy Pamper",
+  'daniel caesar': "Get You|Best Part|Blessed|Japanese Denim|Who Hurt You?|Superposition|Always|Do You Like Me?|Cyanide|Love Again|Please Do Not Lean|Valentina|Hold Me Down|Disillusioned|Peaches|Toronto 2014|Entropy",
+  'sza': "Kill Bill|Snooze|Saturn|Good Days|The Weekend|Love Galore|Broken Clocks|Drew Barrymore|Supermodel|Normal Girl|Garden|I Hate U|Shirt|Nobody Gets Me|Low|Blind|Open Arms|Ghost in the Machine|All The Stars|30 For 30|Big Boys|Doves in the Wind|Prom|Notice Me",
+  'joji': "Slow Dancing in the Dark|Glimpse of Us|Sanctuary|Run|Die For You|Yeah Right|Test Drive|Gimme Love|Will He|Your Man|Ew|Pretty Boy|Worldstar Money|Like You Do|Daylight|Tick Tock|Afterthought|Can't Get Over You|Medicine|Demons",
+  'keshi': "2 Soon|Like I Need U|Skeletons|Beside You|Drunk|Limbo|Right Here|Soft Spot|Say|Blue|War With Heaven|Understand|Talk|Somebody|Less of You|Always|Bandaids|Atlas|Get It",
+  'brent faiyaz': "Dead Man Walking|Wasting Time|Gravity|Clouded|Trust|F**k the World|Fuck the World|Poison|All Mine|Best Time|Rehab|Price of Fame|Talk 2 U|Jackie Brown|Missin Out|Show U Off|Wherever I Go",
+  'don toliver': "No Idea|After Party|Lemonade|What You Need|Private Landing|Bandit|Embarrassed|Cardigan|Too Many Nights|Drugs N Hella Melodies|Tore Up|Brother Stone|Diva|Ice Age|Way Bigger|Bus Stop",
+  'travis scott': "SICKO MODE|goosebumps|BUTTERFLY EFFECT|HIGHEST IN THE ROOM|STARGAZING|YOSEMITE|STOP TRYING TO BE GOD|NO BYSTANDERS|CAROUSEL|FE!N|MY EYES|I KNOW ?|TELEKINESIS|MELTDOWN|K-POP|THE SCOTTS|FRANCHISE|ESCAPE PLAN|MAFIA|pick up the phone|through the late night|coordinate|way back|CHAMPAIN & VACAY|4X4",
+  'the weeknd': "Blinding Lights|Starboy|Save Your Tears|Die For You|I Feel It Coming|Call Out My Name|Heartless|In Your Eyes|Party Monster|Reminder|Sacrifice|Less Than Zero|After Hours|Out of Time|Is There Someone Else?|Timeless|São Paulo|Popular|Dancing in the Flames|Creepin'|Pray For Me|Secrets|Six Feet Under|False Alarm|Take My Breath",
+  'frank ocean': "Nikes|Ivy|Pink + White|Self Control|Nights|Solo|White Ferrari|Godspeed|Chanel|Provider|Biking|Moon River|Seigfried|Lens|In My Room",
+  'ken carson': "ss|Fighting My Demons|Overseas|Rock N Roll|Jennifer's Body|Lose It|Yale|Succubus|MDMA|Freestyle 2|Run 2 U|Hardcore|Gems|Delusional|Margiela|Leather Jacket|i need u|Blakk Rokkstar|Money Spread|Off The Meter|Thx|Lord of Chaos",
+  'destroy lonely': "if looks could kill|NOSTYLIST|VTMNTSCOAT|Bane|JETLGGD|Turn Down|SoArtistic|Love Me Not|Fake Nice|In The Air|Cadillac|How U Feel",
+  'yeat': "Sorry Bout That|Monëy so big|Gët Busy|Rich Minion|Out thë way|Poppin|Talk|Breathe|Flawlëss|Systëm|If We Being Rëal|Nun id change|Lyfë|Woa|Bought the Earth|Come on|Up 2 më|Psycho CEO",
+  'lil uzi vert': "XO Tour Llif3|Money Longer|Sauce It Up|The Way Life Goes|Just Wanna Rock|20 Min|Futsal Shuffle 2020|That Way|Erase Your Social|P2|Do What I Want|Watch This|Sanguine Paradise|Myron|Neon Guts|Ps & Qs|You Was Right|444+222|Silly Watch|Of Course|Flooded the Face|Aye|Space Cadet",
+  '21 savage': "a lot|Bank Account|No Heart|X|Redrum|Ball w/o You|Rich Flex|Glock in My Lap|Mr. Right Now|Runnin|Knife Talk|Spiral|Née-nah|Creepin'|Immortal|Out the Mud|Red Opps|Many Men|Dangerous|Letter to My Brudda|Rockstar",
+  'summer walker': "Girls Need Love|Playing Games|Come Thru|Body|Session 32|No Love|Ex for a Reason|Over It|Karma|Unloyal|Stretch You Out|I'll Kill You|Heart of a Woman|Spill the Tea|Constant Bulls**t|Ciara's Prayer|Bitter",
+  'bryson tiller': "Run Me Dry|Somethin Tells Me|Always Forever|Self Righteous|Outta Time|Inhale|Sorry Not Sorry|Whatever She Wants|Persuasion|Get Mine|Rambo|Calypso",
+  '6lack': "PRBLMS|Ex Calling|Pretty Little Fears|Switch|East Atlanta Love Letter|Seasons|Calling My Phone|Rent Free|Since I Have a Lover|Nonchalant|Free",
+  'giveon': "Heartbreak Anniversary|Like I Want You|For Tonight|Stuck on You|Chicago Freestyle|Lost Me|The Beach|Twenties|Favorite Mistake|Make You Mine|Rather Be",
+  'steve lacy': "Bad Habit|Dark Red|Infrunami|Static|Mercury|Helmet|N Side|Some|Sunshine|Buttons|Ryd|Amandla|Playground|Lay Me Down",
+  'tyler, the creator': "EARFQUAKE|See You Again|Who Dat Boy|911 / Mr. Lonely|Boredom|NEW MAGIC WAND|A BOY IS A GUN*|SWEET / I THOUGHT YOU WANTED TO DANCE|WUSYANAME|LUMBERJACK|JUGGERNAUT|CORSO|Sticky|Like Him|Darling, I|St. Chroma|Noid|Thought I Was Dead|Hey Jane|I Ain't Got Time!|Glitter|Foreword|Garden Shed|November|Sugar On My Tongue|Big Poe|Ring Ring Ring|Don't Tap the Glass",
+  'kendrick lamar': "HUMBLE.|DNA.|LOVE.|Not Like Us|luther|tv off|squabble up|LOYALTY.|ELEMENT.|All The Stars|N95|United in Grief|Die Hard|Count Me Out|Rich Spirit|The Heart Part 5|euphoria|meet the grahams|PRIDE.|XXX.|King's Dead|wacced out murals|peekaboo|gnx|reincarnated|man at the garden|hey now",
+  'jhené aiko': "Sativa|While We're Young|Triggered|B.S.|P*$$y Fairy|None of Your Concern|Happiness Over Everything|Party for Me|Speak|Lead the Way|Summer 2020|Calm & Patient",
+  'kali uchis': "telepatía|After the Storm|Moonlight|Dead To Me|I Wish You Roses|Muñekita|Tyrant|Nuestro Planeta|fue mejor|Melting|Labios Mordidos|Igual Que Un Ángel|Sunflower Seeds|Daddy Boy",
+  'ravyn lenae': "Love Me Not|Candy|Sticky|One Wish|Venom|Skin Tight|Bad Idea|Genius"
+};
+const titleKey = t => normTitle(t).replace(/ /g, '');
+const HIT_KEYS = Object.fromEntries(Object.entries(HITS).map(([a, s]) => [a, new Set(s.split('|').map(titleKey))]));
+const TREND_WINDOW_DAYS = 548; // ~18 months counts as "trending"
+const TREND_TOP = 8;           // newest songs that rank highest on iTunes search
+
+async function resolveArtistId(artist) {
+  const known = ARTIST_IDS[artist.toLowerCase()];
+  if (known) return known;
+  const key = 'hs-artistid:' + artist.toLowerCase();
+  const cached = LS.get(key, null);
+  if (cached) return cached;
+  const data = await itunes({ term: artist, entity: 'musicArtist', limit: 10 });
+  const want = stripMarks(artist).toLowerCase();
+  const res = data.results || [];
+  const hit = res.find(r => stripMarks(r.artistName).toLowerCase() === want) || res[0];
+  if (!hit) throw new Error(`iTunes has no artist named "${artist}".`);
+  LS.set(key, hit.artistId);
+  return hit.artistId;
+}
+
+async function loadArtistPool(artist) {
+  const key = 'hs-pool-v5:' + artist.toLowerCase();
+  if (poolMem[key]) return poolMem[key];
+  const cached = LS.get(key, null);
+  if (cached && Date.now() - cached.at < POOL_TTL && Array.isArray(cached.list)) return (poolMem[key] = cached.list);
+  const artistId = await resolveArtistId(artist);
+  const want = splitArtists(artist).join(' ');
+  const url = 'https://itunes.apple.com/lookup?' + new URLSearchParams({ id: artistId, entity: 'song', limit: 200, country: 'US' }).toString();
+  const lookup = (async () => {
+    try { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+    catch (e) { return jsonp(url); }
+  })();
+  // Search results come back roughly in popularity order; used for "trending" and to fill catalog gaps.
+  const search = itunes({ term: artist, entity: 'song', attribute: 'artistTerm', limit: 200 }).catch(() => ({ results: [] }));
+  const [data, sdata] = await Promise.all([lookup, search]);
+  const keep = t => t.wrapperType === 'track' && t.kind === 'song' && t.previewUrl && t.releaseDate && t.releaseDate >= MIN_RELEASE
+    && t.trackExplicitness !== 'cleaned'
+    && (t.artistId === artistId || splitArtists(t.artistName).includes(want))
+    && !BAD_TITLE.test(t.trackName) && !BAD_ALBUM.test(t.collectionName || '')
+    && (!t.trackTimeMillis || t.trackTimeMillis > 60000);
+
+  // Search results must carry this exact artist ID: other artists share names (JOON vs Joon, several Ches).
+  // Lookup results are already tied to the ID, so collabs credited "X & Artist" can stay.
+  const ranked = (sdata.results || []).filter(t => t.artistId === artistId && keep(t));
+  const trendCutoff = new Date(Date.now() - TREND_WINDOW_DAYS * 86400000).toISOString();
+  const trendKeys = new Set();
+  for (const t of ranked) {
+    if (trendKeys.size >= TREND_TOP) break;
+    if (t.releaseDate >= trendCutoff) trendKeys.add(titleKey(t.trackName));
+  }
+  const hitKeys = HIT_KEYS[artist.toLowerCase()];
+
+  const raw = [...(data.results || []).filter(keep), ...ranked]
+    .map(t => {
+      const s = slim(t), k = titleKey(s.title);
+      if (hitKeys && hitKeys.has(k)) s.fav = true;
+      if (hitKeys && trendKeys.has(k)) s.trend = true;
+      return s;
+    })
+    .sort((a, b) => a.id - b.id);
+  const seen = new Set(), list = [];
+  for (const t of raw) { const k = songKey(t); if (!seen.has(k)) { seen.add(k); list.push(t); } }
+  poolMem[key] = list;
+  LS.set(key, { at: Date.now(), list });
+  return list;
+}
+
+// For big artists (those with a hit list), narrow to hits; smaller artists keep their whole catalog.
+function narrow(pool, { trending }) {
+  const hits = pool.filter(t => t.fav || (trending && t.trend));
+  return hits.length >= 4 ? hits : pool;
+}
+
+async function pickDaily(ds) {
+  const rng = mulberry32(hashStr('half-second-daily:' + ds));
+  const order = shuffle([...DEFAULT_ARTISTS], rng);
+  let lastErr;
+  for (const a of order.slice(0, 8)) {
+    try {
+      // Daily always uses the fixed hit lists (not "trending", which can differ between friends' caches).
+      const pool = narrow(await loadArtistPool(a), { trending: false });
+      if (pool.length) return pool[Math.floor(rng() * pool.length)];
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('No daily song found.');
+}
+
+async function pickEndless(artists, recentIds, hitsOnly) {
+  const order = shuffle([...artists], Math.random);
+  let lastErr;
+  for (const a of order.slice(0, 8)) {
+    try {
+      const all = await loadArtistPool(a);
+      const pool = hitsOnly ? narrow(all, { trending: true }) : all;
+      const fresh = pool.filter(t => !recentIds.includes(t.id));
+      const list = fresh.length ? fresh : pool;
+      if (list.length) return list[Math.floor(Math.random() * list.length)];
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('No songs found for the selected artists. Try turning more artists on.');
+}
+
+/* ---------------- Audio hook: plays up to a hard limit ---------------- */
+function useClippedPlayer(src, limit, volume, full) {
+  const aRef = useRef(null), raf = useRef(0), timer = useRef(0);
+  const limRef = useRef(limit); limRef.current = limit;
+  const fullRef = useRef(full); fullRef.current = full;
+  const [playing, setPlaying] = useState(false);
+  const [pos, setPos] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+
+  const halt = useCallback(reset => {
+    const a = aRef.current;
+    clearTimeout(timer.current); cancelAnimationFrame(raf.current);
+    if (a) { a.pause(); if (reset) { try { a.currentTime = 0; } catch (e) {} } }
+    setPlaying(false); setBuffering(false);
+    if (reset) setPos(0);
+  }, []);
+
+  const loop = useCallback(() => {
+    const a = aRef.current;
+    if (!a || a.paused) return;
+    if (a.currentTime >= limRef.current - 0.004) { halt(true); return; }
+    setPos(a.currentTime);
+    raf.current = requestAnimationFrame(loop);
+  }, [halt]);
+
+  const arm = useCallback(() => {
+    const a = aRef.current; if (!a) return;
+    clearTimeout(timer.current);
+    // Backup for the rAF loop (e.g. background tabs). Re-checks the real playhead so output
+    // latency at start can't cut the clip short.
+    const check = () => {
+      if (a.paused) return;
+      const left = limRef.current - a.currentTime;
+      if (left <= 0.004) halt(true);
+      else timer.current = setTimeout(check, Math.max(4, left * 1000));
+    };
+    timer.current = setTimeout(check, Math.max(0, (limRef.current - a.currentTime) * 1000));
+  }, [halt]);
+
+  useEffect(() => {
+    if (!src) { aRef.current = null; return; }
+    const a = new Audio();
+    a.preload = 'auto'; a.src = src; a.volume = volume;
+    aRef.current = a; setReady(false); setPos(0); setPlaying(false);
+    const onReady = () => setReady(true);
+    const onPlaying = () => { setBuffering(false); arm(); };
+    const onWaiting = () => { setBuffering(true); clearTimeout(timer.current); };
+    const onEnded = () => halt(true);
+    a.addEventListener('canplay', onReady);
+    a.addEventListener('playing', onPlaying);
+    a.addEventListener('waiting', onWaiting);
+    a.addEventListener('ended', onEnded);
+    a.load();
+    return () => {
+      a.removeEventListener('canplay', onReady); a.removeEventListener('playing', onPlaying);
+      a.removeEventListener('waiting', onWaiting); a.removeEventListener('ended', onEnded);
+      clearTimeout(timer.current); cancelAnimationFrame(raf.current);
+      a.pause(); a.removeAttribute('src'); a.load();
+    };
+  }, [src]);
+
+  useEffect(() => { if (aRef.current) aRef.current.volume = volume; }, [volume]);
+  useEffect(() => { halt(true); }, [limit, halt]);
+
+  const play = useCallback(async fromStart => {
+    const a = aRef.current; if (!a) return;
+    clearTimeout(timer.current); cancelAnimationFrame(raf.current);
+    if (fromStart || !fullRef.current || a.currentTime >= limRef.current - 0.05) { try { a.currentTime = 0; } catch (e) {} }
+    setPlaying(true);
+    try { await a.play(); raf.current = requestAnimationFrame(loop); }
+    catch (e) { setPlaying(false); }
+  }, [loop]);
+
+  const pause = useCallback(() => halt(!fullRef.current), [halt]);
+  const toggle = useCallback(() => (playing ? pause() : play(false)), [playing, pause, play]);
+  const seek = useCallback(t => {
+    const a = aRef.current; if (!a) return;
+    a.currentTime = t; setPos(t);
+    if (!a.paused) arm();
+  }, [arm]);
+
+  return { playing, pos, ready, buffering, toggle, play, pause, seek };
+}
+
+/* ---------------- Icons ---------------- */
+const Icon = {
+  play: p => <svg viewBox="0 0 24 24" fill="currentColor" {...p}><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>,
+  pause: p => <svg viewBox="0 0 24 24" fill="currentColor" {...p}><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>,
+  vol: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>,
+  mute: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m16 9 5 6M21 9l-5 6"/></svg>,
+  gear: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>,
+  next: p => <svg viewBox="0 0 24 24" fill="currentColor" {...p}><path d="M5 5.5v13a1 1 0 0 0 1.5.86L16 13.7V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v4.3L6.5 4.64A1 1 0 0 0 5 5.5z"/></svg>,
+  search: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" {...p}><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>,
+  x: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" {...p}><path d="M6 6l12 12M18 6 6 18"/></svg>,
+  check: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>,
+  copy: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>,
+  skip: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M4 12h12M12 6l6 6-6 6M20 5v14"/></svg>,
+  flag: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>,
+  ext: p => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M14 4h6v6M20 4 10 14M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>,
+};
+
+/* ---------------- Waveform (SoundCloud-style) ---------------- */
+function Waveform({ seed, span, unlocked, pos, marks = [], sub, onSeek, loading, playing }) {
+  const N = 64;
+  const bars = useMemo(() => {
+    const r = mulberry32(hashStr(String(seed || 'wave')));
+    let prev = 0.5;
+    return Array.from({ length: N }, (_, i) => {
+      const v = 0.2 + r() * 0.8;
+      prev = prev * 0.4 + v * 0.6;
+      const env = 0.7 + 0.3 * Math.sin((i / N) * Math.PI);
+      return Math.max(0.14, Math.min(1, prev * env));
+    });
+  }, [seed]);
+
+  const handleClick = e => {
+    if (!onSeek) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    onSeek(Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width)) * span);
+  };
+
+  return (
+    <div className="select-none">
+      <div className={`relative flex items-end gap-[2px] h-20 sm:h-24 ${onSeek ? 'cursor-pointer' : ''}`} onClick={handleClick}>
+        {bars.map((h, i) => {
+          const t = ((i + 0.5) / N) * span;
+          const st = loading ? 'load' : t <= pos ? 'played' : t <= unlocked ? 'open' : 'locked';
+          const bg = st === 'played' ? 'linear-gradient(180deg,#ff8a3d,#ff4d0d)'
+            : st === 'open' ? '#e6e6ec' : st === 'load' ? '#24242b' : '#2a2a31';
+          const dance = playing && st !== 'locked' && st !== 'load';
+          return <div key={i} className={`flex-1 rounded-[1px] transition-[background] duration-100 ${st === 'load' ? 'animate-pulse' : ''} ${dance ? 'bob' : ''}`}
+            style={{ height: `${h * 100}%`, background: bg, opacity: st === 'open' ? 0.9 : 1, animationDelay: dance ? `${-((i * 97) % 550)}ms` : undefined }} />;
+        })}
+        {marks.slice(0, -1).map(m => (
+          <div key={m} className="absolute -top-1 -bottom-1 w-[3px] bg-bg" style={{ left: `calc(${(m / span) * 100}% - 1px)` }} />
+        ))}
+      </div>
+      {marks.length > 0 && (
+        <div className={`relative mt-2 font-mono text-[8px] sm:text-[11px] tnum ${sub ? 'h-9' : 'h-5'}`}>
+          {marks.map((m, i) => (
+            <span key={m} className={`absolute -translate-x-full pr-1 text-right leading-4 ${m <= unlocked ? 'text-fg' : 'text-dim'}`} style={{ left: `${(m / span) * 100}%` }}>
+              {fmtSec(m)}
+              {sub && <span className={`block text-[8px] sm:text-[10px] ${m === unlocked ? 'text-near' : m < unlocked ? 'text-dim line-through' : 'text-dim'}`}>{sub[i]}</span>}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Player controls ---------------- */
+function Controls({ player, limit, volume, setVolume, disabled, full }) {
+  const [lastVol, setLastVol] = useState(0.8);
+  const muted = volume === 0;
+  return (
+    <div className="flex items-center gap-3 sm:gap-4">
+      <button id="play-btn" onClick={player.toggle} disabled={disabled}
+        aria-label={player.playing ? 'Pause' : 'Play'}
+        className="relative shrink-0 w-14 h-14 rounded-full bg-accent hover:bg-accent2 active:scale-95 transition text-black grid place-items-center disabled:opacity-40 disabled:cursor-not-allowed shadow-[0_8px_30px_-8px_rgba(255,90,31,.7)]">
+        {player.playing && <span className="sonar" aria-hidden="true" />}
+        {player.playing ? <Icon.pause className="w-6 h-6" /> : <Icon.play className="w-6 h-6 ml-0.5" />}
+      </button>
+      <div className="font-mono text-[10px] sm:text-sm tnum text-muted whitespace-nowrap">
+
+        <span className="text-fg">{full ? fmtClock(player.pos) : player.pos.toFixed(1) + 's'}</span>
+        <span> / {full ? fmtClock(limit) : fmtSec(limit)}</span>
+        {player.buffering && <span className="block text-[10px] text-accent2">buffering…</span>}
+      </div>
+      <div className="ml-auto flex items-center gap-2 min-w-0">
+        <button onClick={() => { if (muted) setVolume(lastVol || 0.8); else { setLastVol(volume); setVolume(0); } }}
+          aria-label={muted ? 'Unmute' : 'Mute'} className="text-muted hover:text-fg p-1">
+          {muted ? <Icon.mute className="w-5 h-5" /> : <Icon.vol className="w-5 h-5" />}
+        </button>
+        <input id="volume" type="range" min="0" max="1" step="0.01" value={volume}
+          onChange={e => setVolume(parseFloat(e.target.value))}
+          aria-label="Volume" className="w-20 sm:w-28" />
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Guess rows ---------------- */
+const ROW_STYLE = {
+  skip:    { chip: 'bg-dim/40 text-muted', text: 'text-muted', label: 'Skipped' },
+  wrong:   { chip: 'bg-miss/15 text-miss', text: 'text-fg' },
+  artist:  { chip: 'bg-near/15 text-near', text: 'text-fg' },
+  correct: { chip: 'bg-hit/15 text-hit', text: 'text-fg' },
+};
+function GuessRows({ guesses, current }) {
+  return (
+    <ol className="grid gap-2">
+      {STAGES.map((sec, i) => {
+        const g = guesses[i];
+        const active = i === current;
+        if (!g) return (
+          <li key={i} className={`h-11 rounded-lg border flex items-center px-3 gap-3 text-sm ${active ? 'border-accent/60 bg-accent/5' : 'border-line'}`}>
+            <span className="font-mono text-[11px] tnum text-dim w-9">{fmtSec(sec)}</span>
+            {active && <span className="text-muted text-xs">Your guess</span>}
+            <span className={`ml-auto font-mono text-[11px] tnum ${active ? 'text-near' : 'text-dim'}`}>{fmtNum(POINTS[i])} pts</span>
+          </li>
+        );
+        const s = ROW_STYLE[g.type];
+        return (
+          <li key={i} className="h-11 rounded-lg bg-raised flex items-center px-3 gap-3 text-sm pop">
+            <span className="font-mono text-[11px] tnum text-dim w-9">{fmtSec(sec)}</span>
+            <span className={`shrink-0 w-6 h-6 rounded-md grid place-items-center ${s.chip}`}>
+              {g.type === 'skip' ? <Icon.skip className="w-3.5 h-3.5" /> : g.type === 'correct' ? <Icon.check className="w-3.5 h-3.5" /> : <Icon.x className="w-3.5 h-3.5" />}
+            </span>
+            <span className={`truncate min-w-0 ${s.text}`}>{g.type === 'skip' ? s.label : g.label}</span>
+            {g.type === 'artist' && <span className="ml-auto shrink-0 text-[11px] font-semibold text-near">Right artist</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/* ---------------- Autocomplete search ---------------- */
+function GuessBox({ onGuess, disabled }) {
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState([]);
+  const [sel, setSel] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(-1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const reqId = useRef(0);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (sel) return;
+    const term = q.trim();
+    if (term.length < 2) { setResults([]); setLoading(false); setError(''); return; }
+    const id = ++reqId.current;
+    setLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const data = await itunes({ term, entity: 'song', limit: 25 });
+        if (id !== reqId.current) return;
+        const seen = new Set(), list = [];
+        // Loaded artist catalogs first: iTunes search ranking is weak for "artist + title" queries.
+        const tokens = stripMarks(term).toLowerCase().replace(/[^a-z0-9$ ]/g, ' ').split(/\s+/).filter(Boolean);
+        const local = Object.values(poolMem).flat().filter(t => {
+          const hay = stripMarks(t.artist + ' ' + t.title).toLowerCase();
+          return tokens.every(tok => hay.includes(tok));
+        }).slice(0, 5);
+        const remote = (data.results || []).filter(r => r.kind === 'song').map(slim);
+        for (const r of [...local, ...remote]) {
+          const k = songKey(r); if (seen.has(k)) continue; seen.add(k); list.push(r);
+          if (list.length >= 10) break;
+        }
+        setResults(list); setError(''); setOpen(true); setHi(list.length ? 0 : -1);
+      } catch (e) {
+        if (id === reqId.current) { setResults([]); setError("Search isn't responding. Try again in a moment."); }
+      } finally { if (id === reqId.current) setLoading(false); }
+    }, 280);
+    return () => clearTimeout(t);
+  }, [q, sel]);
+
+  const pick = r => { setSel(r); setQ(`${r.artist} - ${r.title}`); setOpen(false); setHi(-1); };
+  const submit = () => {
+    if (!sel || disabled) return;
+    onGuess(sel); setSel(null); setQ(''); setResults([]);
+    inputRef.current && inputRef.current.focus();
+  };
+  const onKey = e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi(h => Math.min(results.length - 1, h + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, h - 1)); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (open && hi >= 0 && results[hi] && !sel) pick(results[hi]);
+      else submit();
+    } else if (e.key === 'Escape') setOpen(false);
+  };
+
+  return (
+    <div className="relative">
+      <div className="flex gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Icon.search className="w-4 h-4 text-dim absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input id="guess-input" ref={inputRef} value={q} disabled={disabled} autoComplete="off" spellCheck="false"
+            onChange={e => { setQ(e.target.value); setSel(null); setOpen(true); }}
+            onFocus={() => results.length && setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 150)}
+            onKeyDown={onKey}
+            placeholder="Search artist or song…"
+            className={`w-full h-12 rounded-full bg-raised border pl-10 pr-10 text-[15px] placeholder:text-dim outline-none transition ${sel ? 'border-hit/60' : 'border-line focus:border-muted'}`} />
+          {loading && <span className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-dim border-t-accent animate-spin" />}
+          {sel && !loading && <Icon.check className="w-4 h-4 text-hit absolute right-4 top-1/2 -translate-y-1/2" />}
+        </div>
+        <button id="submit-btn" onClick={submit} disabled={!sel || disabled}
+          className="h-12 px-5 rounded-full bg-fg text-black font-bold text-sm hover:bg-white disabled:bg-raised disabled:text-dim disabled:cursor-not-allowed transition">
+          Submit
+        </button>
+      </div>
+      {open && (results.length > 0 || error || (!loading && q.trim().length >= 2)) && !sel && (
+        <ul className="absolute z-30 left-0 right-0 mt-2 rounded-xl bg-[#18181c] border border-line shadow-2xl shadow-black/60 max-h-80 overflow-auto py-1" role="listbox">
+          {error && <li className="px-4 py-3 text-sm text-miss">{error}</li>}
+          {!error && results.length === 0 && <li className="px-4 py-3 text-sm text-muted">No songs match "{q.trim()}".</li>}
+          {results.map((r, i) => (
+            <li key={r.id} role="option" aria-selected={i === hi}
+              onMouseDown={e => { e.preventDefault(); pick(r); }}
+              onMouseEnter={() => setHi(i)}
+              className={`flex items-center gap-3 px-3 py-2 cursor-pointer ${i === hi ? 'bg-raised' : ''}`}>
+              <img src={r.art} alt="" className="w-10 h-10 rounded object-cover bg-raised shrink-0" loading="lazy" />
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">{r.title}</div>
+                <div className="text-xs text-muted truncate">{r.artist}{r.year ? ` · ${r.year}` : ''}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Share text ---------------- */
+function shareText({ guesses, status, mode, dailyDate, session, result, streak }) {
+  const sq = { skip: '⬛', wrong: '🟥', artist: '🟨', correct: '🟩' };
+  const cells = STAGES.map((_, i) => (guesses[i] ? sq[guesses[i].type] : '⬜')).join('');
+  const head = mode === 'daily' ? `${GAME_NAME} · Daily #${dayNumber(dailyDate)}` : `${GAME_NAME} · Endless`;
+  const won = status === 'won';
+  const line = won ? `Got it in ${fmtSec(STAGES[guesses.length - 1])} 🎧` : `Couldn't name it 💀`;
+  const pts = result ? `🎯 ${fmtNum(result.total)} pts${streak > 1 ? ` · 🔥${streak} streak` : ''}` : null;
+  const lines = [head, `${won ? '🔊' : '🔇'} ${cells}`, line];
+  if (pts) lines.push(pts);
+  if (mode === 'endless') lines.push(`Session: ${fmtNum(session.points)} pts (${session.won}/${session.played})`);
+  return lines.join('\n');
+}
+
+/* ---------------- Fun bits ---------------- */
+function Confetti({ fire }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!fire) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = ref.current; if (!c) return;
+    const ctx = c.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const W = c.width = innerWidth * dpr, H = c.height = innerHeight * dpr;
+    const colors = ['#ff5a1f', '#ff8a3d', '#ff3d81', '#8b5cf6', '#1ed760', '#f5c542', '#ffffff'];
+    const parts = Array.from({ length: 170 }, (_, i) => {
+      const side = i % 2 ? 1 : -1;
+      return {
+        x: side > 0 ? W * 0.15 : W * 0.85, y: H * 0.55,
+        vx: (-side * (4 + Math.random() * 9) + (Math.random() - 0.5) * 4) * dpr,
+        vy: (-12 - Math.random() * 10) * dpr,
+        w: (5 + Math.random() * 6) * dpr, h: (8 + Math.random() * 8) * dpr,
+        r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4,
+        col: colors[i % colors.length]
+      };
+    });
+    let raf, t0 = performance.now();
+    const step = now => {
+      const t = now - t0;
+      ctx.clearRect(0, 0, W, H);
+      for (const p of parts) {
+        p.vy += 0.42 * dpr; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.globalAlpha = Math.max(0, 1 - t / 2800);
+        ctx.fillStyle = p.col; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)));
+        ctx.restore();
+      }
+      if (t < 2800) raf = requestAnimationFrame(step); else ctx.clearRect(0, 0, W, H);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [fire]);
+  return <canvas ref={ref} aria-hidden="true" className="fixed inset-0 w-full h-full pointer-events-none z-[60]" />;
+}
+
+function useCountUp(target, ms = 900) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    let raf, t0 = performance.now();
+    const step = now => {
+      const k = Math.min(1, (now - t0) / ms);
+      setV(Math.round(target * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return v;
+}
+
+function ScoreBlock({ result, won }) {
+  const n = useCountUp(result.total);
+  return (
+    <div className="rounded-xl bg-black/30 border border-white/10 p-4 grid gap-3">
+      <div className="flex items-end gap-3 flex-wrap">
+        <div className={`font-display font-extrabold text-4xl sm:text-5xl tnum leading-none ${won ? 'grad-text' : 'text-muted'}`}>+{fmtNum(n)}</div>
+        <div className="text-xs font-bold uppercase tracking-[.14em] text-muted pb-1">points</div>
+        <div className="ml-auto flex gap-1.5 flex-wrap">
+          {result.newBest && <span className="pop text-[11px] font-bold uppercase tracking-[.1em] px-2 py-1 rounded-full bg-near text-black">New best</span>}
+          {result.levelUp && <span className="pop text-[11px] font-bold uppercase tracking-[.1em] px-2 py-1 rounded-full bg-violet text-white">Level up</span>}
+        </div>
+      </div>
+      <p className="text-[15px] font-semibold">{result.line}</p>
+      <div className="flex gap-1.5 flex-wrap text-xs font-semibold">
+        {result.base > 0 && <span className="px-2.5 py-1 rounded-full bg-hit/15 text-hit tnum">Clip {fmtNum(result.base)}</span>}
+        {result.streak > 0 && <span className="px-2.5 py-1 rounded-full bg-accent/15 text-accent2 tnum">🔥 Streak +{result.streak}</span>}
+        {result.artist > 0 && <span className="px-2.5 py-1 rounded-full bg-near/15 text-near tnum">Right artist +{result.artist}</span>}
+        {result.total === 0 && <span className="px-2.5 py-1 rounded-full bg-white/5 text-muted">No points this time</span>}
+        {result.levelUp && <span className="px-2.5 py-1 rounded-full bg-violet/20 text-[#c4b5fd]">Now: {result.levelUp}</span>}
+      </div>
+    </div>
+  );
+}
+
+function CopyButton({ text }) {
+  const [state, setState] = useState('idle');
+  const taRef = useRef(null);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setState('done'); }
+    catch (e) {
+      const ta = taRef.current;
+      try { ta.hidden = false; ta.select(); const ok = document.execCommand('copy'); ta.hidden = true; setState(ok ? 'done' : 'manual'); }
+      catch (e2) { setState('manual'); }
+    }
+    setTimeout(() => setState(s => (s === 'done' ? 'idle' : s)), 2000);
+  };
+  return (
+    <div className="flex-1 min-w-[150px]">
+      <button id="copy-btn" onClick={copy}
+        className="w-full h-12 rounded-full bg-hit text-black font-bold text-sm flex items-center justify-center gap-2 hover:brightness-110 active:scale-[.98] transition">
+        {state === 'done' ? <><Icon.check className="w-4 h-4" /> Copied</> : <><Icon.copy className="w-4 h-4" /> Copy Score</>}
+      </button>
+      <textarea ref={taRef} readOnly value={text} hidden={state !== 'manual'} onFocus={e => e.target.select()}
+        className="mt-2 w-full h-24 rounded-lg bg-raised border border-line p-2 font-mono text-xs" />
+      {state === 'manual' && <p className="text-xs text-muted mt-1">Copy didn't go through. Select the text above and copy it.</p>}
+    </div>
+  );
+}
+
+/* ---------------- Reveal (end screen) ---------------- */
+function Reveal({ track, status, guesses, player, volume, setVolume, share, mode, onNext, onEndless, result }) {
+  const won = status === 'won';
+  const stampText = won ? (guesses.length === 1 ? 'Insane' : guesses.length <= 2 ? 'Nailed it' : 'Got it') : 'Missed';
+  return (
+    <section className="pop relative overflow-hidden rounded-2xl bg-surface border border-line">
+      <img src={bigArt(track.art)} alt="" aria-hidden="true" className="glow absolute -inset-10 w-[calc(100%+80px)] h-[calc(100%+80px)] max-w-none object-cover pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-b from-surface/40 via-surface/85 to-surface" />
+      <div className="relative p-5 sm:p-7 grid gap-6">
+        <div className="flex flex-col sm:flex-row gap-5 sm:items-end">
+          <div className="relative shrink-0 self-start">
+            <img src={bigArt(track.art)} alt={`${track.album} cover`} className="w-44 h-44 sm:w-52 sm:h-52 object-cover shadow-2xl shadow-black/70 bg-raised transition-[border-radius] duration-500"
+              style={{ borderRadius: player.playing ? '50%' : '0', animation: player.playing ? 'vinyl 12s linear infinite' : 'none' }} />
+            <span className={`stamp absolute -bottom-3 -right-4 px-3 py-1.5 rounded-lg border-2 font-display font-extrabold text-sm uppercase tracking-wide shadow-lg ${won ? 'bg-hit text-black border-black/20' : 'bg-miss text-white border-white/20'}`}>{stampText}</span>
+          </div>
+          <div className="min-w-0">
+            <span className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[.14em] px-2.5 py-1 rounded-full ${won ? 'bg-hit/15 text-hit' : 'bg-miss/15 text-miss'}`}>
+              {won ? <>Got it in {fmtSec(STAGES[guesses.length - 1])}</> : 'Missed it'}
+            </span>
+            <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight mt-3 break-words" style={{ textWrap: 'balance' }}>{track.title}</h2>
+            <p className="text-lg text-fg/90 mt-1 font-semibold">{track.artist}</p>
+            <p className="text-sm text-muted mt-1 truncate">{track.album}{track.year ? ` · ${track.year}` : ''}</p>
+            {(track.fav || track.trend) && (
+              <span className="inline-block mt-2 text-[11px] font-bold uppercase tracking-[.12em] text-accent2">{track.trend ? 'Trending' : 'Hit'}</span>
+            )}
+          </div>
+        </div>
+
+        {result && <ScoreBlock result={result} won={won} />}
+
+        <div className="grid gap-3">
+          <Waveform seed={track.id} span={FULL_SPAN} unlocked={FULL_SPAN} pos={player.pos} onSeek={player.seek} playing={player.playing} />
+          <Controls player={player} limit={FULL_SPAN} volume={volume} setVolume={setVolume} full />
+        </div>
+
+        <div className="flex flex-wrap gap-2 items-start">
+          <CopyButton text={share} />
+          {mode === 'endless'
+            ? <button id="next-btn" onClick={onNext} className="flex-1 min-w-[150px] h-12 rounded-full bg-accent text-black font-bold text-sm flex items-center justify-center gap-2 hover:bg-accent2 transition"><Icon.next className="w-4 h-4" /> Next Song</button>
+            : <button onClick={onEndless} className="flex-1 min-w-[150px] h-12 rounded-full bg-accent text-black font-bold text-sm flex items-center justify-center gap-2 hover:bg-accent2 transition"><Icon.next className="w-4 h-4" /> Play Endless</button>}
+          {track.url && <a href={track.url} target="_blank" rel="noopener noreferrer" className="h-12 px-5 rounded-full border border-line text-sm font-semibold flex items-center gap-2 hover:border-muted transition"><Icon.ext className="w-4 h-4" /> Apple Music</a>}
+        </div>
+        <pre className="font-mono text-xs text-muted whitespace-pre-wrap leading-relaxed">{share}</pre>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- Settings (artist pool) ---------------- */
+function Settings({ hitsOnly, setHitsOnly, allArtists, enabled, setEnabled, custom, setCustom, onClose }) {
+  const [name, setName] = useState('');
+  const toggle = a => setEnabled(en => en.includes(a) ? (en.length > 1 ? en.filter(x => x !== a) : en) : [...en, a]);
+  const add = e => {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n || allArtists.some(a => a.toLowerCase() === n.toLowerCase())) { setName(''); return; }
+    setCustom(c => [...c, n]); setEnabled(en => [...en, n]); setName('');
+  };
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={onClose}>
+      <div className="pop w-full sm:max-w-2xl max-h-[85vh] overflow-auto bg-surface border border-line rounded-t-2xl sm:rounded-2xl p-5 sm:p-6"
+        style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }} onClick={e => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-display font-bold text-lg">Artist pool</h2>
+            <p className="text-sm text-muted mt-1">Pick exactly who plays in Endless. Changing these switches you to the "My Picks" category. Daily mode always uses the full default list, so everyone gets the same song.</p>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="p-2 -m-2 text-muted hover:text-fg"><Icon.x className="w-5 h-5" /></button>
+        </div>
+        <label htmlFor="hits-only" className="mt-5 flex items-start gap-4 rounded-xl bg-raised border border-line p-4 cursor-pointer">
+          <div className="min-w-0">
+            <div className="font-semibold text-sm">Popular songs only</div>
+            <p className="text-xs text-muted mt-1">Big artists like Drake, SZA and Travis Scott play only their hits and songs trending from the last 18 months. Smaller artists use their whole catalog either way.</p>
+          </div>
+          <input id="hits-only" type="checkbox" className="sr-only peer" checked={hitsOnly} onChange={e => setHitsOnly(e.target.checked)} />
+          <span aria-hidden="true" className={`ml-auto shrink-0 mt-0.5 w-11 h-6 rounded-full relative transition peer-focus-visible:ring-2 peer-focus-visible:ring-accent2 ${hitsOnly ? 'bg-accent' : 'bg-line'}`}>
+            <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${hitsOnly ? 'left-[22px]' : 'left-0.5'}`} />
+          </span>
+        </label>
+        <div className="flex gap-2 mt-4 text-xs font-semibold">
+          <button onClick={() => setEnabled(allArtists)} className="px-3 h-8 rounded-full border border-line hover:border-muted">All on</button>
+          <button onClick={() => setEnabled(CORE_ARTISTS)} className="px-3 h-8 rounded-full border border-line hover:border-muted">Core 12 only</button>
+          <span className="ml-auto self-center text-muted tnum">{enabled.length} on</span>
+        </div>
+        <div className="flex flex-wrap gap-2 mt-4">
+          {allArtists.map(a => {
+            const on = enabled.includes(a);
+            return (
+              <button key={a} onClick={() => toggle(a)} aria-pressed={on}
+                className={`h-9 px-3.5 rounded-full text-sm font-semibold border transition ${on ? 'bg-fg text-black border-fg' : 'border-line text-muted hover:text-fg hover:border-muted'}`}>
+                {a}
+              </button>
+            );
+          })}
+        </div>
+        <form onSubmit={add} className="flex gap-2 mt-5">
+          <input id="add-artist" value={name} onChange={e => setName(e.target.value)} placeholder="Add an artist (e.g. Bktherula)"
+            className="flex-1 min-w-0 h-11 rounded-full bg-raised border border-line px-4 text-sm outline-none focus:border-muted placeholder:text-dim" />
+          <button className="h-11 px-5 rounded-full bg-accent text-black text-sm font-bold">Add</button>
+        </form>
+        {custom.length > 0 && (
+          <button onClick={() => { setEnabled(en => { const n = en.filter(x => !custom.includes(x)); return n.length ? n : CORE_ARTISTS; }); setCustom([]); }}
+            className="mt-3 text-xs text-muted underline underline-offset-2 hover:text-fg">Remove the artists you added</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- App ---------------- */
+function MusicGame({ active }) {
+  const [mode, setMode] = useState(() => LS.get('hs-mode', 'endless'));
+  const [custom, setCustom] = useState(() => LS.get('hs-custom', []));
+  const allArtists = useMemo(() => [...DEFAULT_ARTISTS, ...custom], [custom]);
+  const [enabled, setEnabled] = useState(() => {
+    // Turn on artists added to the default list since this browser last saved its picks.
+    const saved = LS.get('hs-artists', null);
+    const known = LS.get('hs-known-artists', saved ? DEFAULT_ARTISTS.slice(0, 43) : DEFAULT_ARTISTS);
+    LS.set('hs-known-artists', DEFAULT_ARTISTS);
+    if (!saved) return DEFAULT_ARTISTS;
+    return [...saved, ...DEFAULT_ARTISTS.filter(a => !known.includes(a) && !saved.includes(a))];
+  });
+  const [volume, setVolume] = useState(() => LS.get('hs-vol', 0.8));
+  const [hitsOnly, setHitsOnly] = useState(() => LS.get('hs-hits', true));
+  const hitsRef = useRef(hitsOnly); hitsRef.current = hitsOnly;
+  const [track, setTrack] = useState(null);
+  const [guesses, setGuesses] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const [err, setErr] = useState('');
+  const [session, setSession] = useState({ played: 0, won: 0, streak: 0, points: 0 });
+  const [xp, setXp] = useState(() => LS.get('hs-xp', 0));
+  const [best, setBest] = useState(() => LS.get('hs-best-session', 0));
+  const [result, setResult] = useState(null);
+  const [shake, setShake] = useState(0);
+  const [floatPts, setFloatPts] = useState(null);
+  const [confetti, setConfetti] = useState(0);
+  const [dailyStats, setDailyStats] = useState(() => LS.get('hs-daily-stats', { played: 0, wins: 0, streak: 0, last: null }));
+  const [dailyDate, setDailyDate] = useState(todayStr());
+  const [showSettings, setShowSettings] = useState(false);
+  const recent = useRef(LS.get('hs-recent', []));
+  const loadId = useRef(0);
+  const autoPlay = useRef(false);
+  const [cat, setCat] = useState(() => LS.get('hs-cat', 'all'));
+  const poolFor = k => k === 'custom' ? enabled.filter(a => allArtists.includes(a)) : k === 'all' ? allArtists : ARTIST_TAGS[k] || allArtists;
+  const poolArtists = poolFor(cat);
+  const enabledRef = useRef(poolArtists); enabledRef.current = poolArtists;
+  useEffect(() => LS.set('hs-cat', cat), [cat]);
+  const chooseCat = k => {
+    if (k === cat) return;
+    setCat(k);
+    enabledRef.current = poolFor(k);
+    if (mode === 'endless' && status !== 'loading') loadRound('endless');
+  };
+  // Hand-picking artists in settings switches to the "My Picks" category.
+  const setPicks = fn => { setEnabled(fn); setCat('custom'); };
+
+  useEffect(() => LS.set('hs-vol', volume), [volume]);
+  useEffect(() => LS.set('hs-hits', hitsOnly), [hitsOnly]);
+  useEffect(() => LS.set('hs-artists', enabled), [enabled]);
+  useEffect(() => LS.set('hs-custom', custom), [custom]);
+  useEffect(() => LS.set('hs-daily-stats', dailyStats), [dailyStats]);
+  useEffect(() => LS.set('hs-xp', xp), [xp]);
+  useEffect(() => LS.set('hs-best-session', best), [best]);
+
+  const finished = status === 'won' || status === 'lost';
+  const stageIdx = Math.min(guesses.length, STAGES.length - 1);
+  const limit = finished ? FULL_SPAN : STAGES[stageIdx];
+  const player = useClippedPlayer(track ? track.preview : null, limit, volume, finished);
+
+  const loadRound = useCallback(async m => {
+    const id = ++loadId.current;
+    setStatus('loading'); setErr(''); setGuesses([]); setTrack(null); setResult(null);
+    try {
+      let t, g = [], s = 'playing';
+      if (m === 'daily') {
+        const ds = todayStr(); setDailyDate(ds);
+        const saved = LS.get('hs-daily:' + ds, null);
+        if (saved && saved.track) { t = saved.track; g = saved.guesses || []; s = saved.status || 'playing'; setResult(saved.result || null); }
+        else t = await pickDaily(ds);
+      } else {
+        const list = enabledRef.current.length ? enabledRef.current : DEFAULT_ARTISTS;
+        t = await pickEndless(list, recent.current, hitsRef.current);
+        recent.current = [t.id, ...recent.current.filter(x => x !== t.id)].slice(0, 80);
+        LS.set('hs-recent', recent.current);
+      }
+      if (id !== loadId.current) return;
+      setTrack({ ...t, mode: m }); setGuesses(g); setStatus(s);
+    } catch (e) {
+      if (id !== loadId.current) return;
+      setErr(e.message || 'Something went wrong loading a song.'); setStatus('error');
+    }
+  }, []);
+
+  useEffect(() => { LS.set('hs-mode', mode); loadRound(mode); }, [mode, loadRound]);
+
+  // Save daily progress so a refresh can't reroll it.
+  useEffect(() => {
+    if (track && track.mode === 'daily' && status !== 'loading' && status !== 'error') {
+      const { mode: _m, ...t } = track;
+      LS.set('hs-daily:' + dailyDate, { track: t, guesses, status, result });
+    }
+  }, [track, guesses, status, dailyDate, result]);
+
+  // Auto-play the full preview on the end screen (runs after the player resets for the new limit).
+  useEffect(() => {
+    if (finished && autoPlay.current) { autoPlay.current = false; player.play(true); }
+  }, [finished]);
+
+  const finish = (st, g, gaveUp = false) => {
+    autoPlay.current = true;
+    const won = st === 'won';
+    let streakAfter, sessionPoints = null;
+    let sc;
+    if (track.mode === 'daily') {
+      const d = dailyStats;
+      streakAfter = won ? (d.last === yesterdayStr() ? d.streak + 1 : 1) : 0;
+      sc = scoreRound(st, g, streakAfter);
+      setDailyStats({ played: d.played + 1, wins: d.wins + (won ? 1 : 0), streak: streakAfter, last: won ? dailyDate : d.last, points: (d.points || 0) + sc.total });
+    } else {
+      streakAfter = won ? session.streak + 1 : 0;
+      sc = scoreRound(st, g, streakAfter);
+      sessionPoints = session.points + sc.total;
+      setSession({ played: session.played + 1, won: session.won + (won ? 1 : 0), streak: streakAfter, points: sessionPoints });
+    }
+    const before = levelFor(xp), after = levelFor(xp + sc.total);
+    setXp(xp + sc.total);
+    const newBest = sessionPoints != null && sc.total > 0 && sessionPoints > best;
+    if (newBest) setBest(sessionPoints);
+    setResult({
+      ...sc, streakCount: streakAfter, newBest: newBest && best > 0,
+      levelUp: after.i > before.i ? after.name : null,
+      line: won ? pickLine(WIN_LINES[g.length - 1]) : gaveUp ? pickLine(GIVEUP_LINES) : pickLine(LOSS_LINES)
+    });
+    if (won) { setConfetti(c => c + 1); setFloatPts({ key: Date.now(), text: `+${fmtNum(sc.total)}` }); }
+    setGuesses(g); setStatus(st);
+  };
+
+  const guess = item => {
+    if (status !== 'playing' || !track) return;
+    const correct = isSameSong(item, track);
+    const type = correct ? 'correct' : artistsOverlap(item.artist, track.artist) ? 'artist' : 'wrong';
+    const g = [...guesses, { type, label: `${item.artist} – ${item.title}` }];
+    if (correct) finish('won', g);
+    else if (g.length >= STAGES.length) finish('lost', g);
+    else { setGuesses(g); setShake(s => s + 1); }
+  };
+  const skip = () => {
+    if (status !== 'playing') return;
+    const g = [...guesses, { type: 'skip' }];
+    if (g.length >= STAGES.length) finish('lost', g); else setGuesses(g);
+  };
+  const giveUp = () => { if (status === 'playing') finish('lost', guesses, true); };
+  const next = () => loadRound('endless');
+
+  // Space bar toggles play when you're not typing.
+  useEffect(() => {
+    const onKey = e => {
+      if (e.code !== 'Space') return;
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'button') return;
+      if (!active) return;
+      e.preventDefault(); player.toggle();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [player.toggle, active]);
+
+  // Stop the music when switching to the anime game.
+  useEffect(() => { if (!active) player.pause(); }, [active]);
+
+  const share = finished ? shareText({ guesses, status, mode: track && track.mode, dailyDate, session, result, streak: result ? result.streakCount : 0 }) : '';
+  const lvl = levelFor(xp);
+  const lvlPct = lvl.next ? Math.min(100, ((xp - lvl.floor) / (lvl.next - lvl.floor)) * 100) : 100;
+  const onTheLine = POINTS[stageIdx];
+  const nextStep = stageIdx < STAGES.length - 1 ? STAGES[stageIdx + 1] - STAGES[stageIdx] : null;
+
+  return (
+    <>
+      <Confetti fire={confetti} />
+      {floatPts && (
+        <div key={floatPts.key} className="float-up fixed left-1/2 top-[38%] z-[61] pointer-events-none font-display font-extrabold text-5xl grad-text drop-shadow-[0_4px_20px_rgba(255,61,129,.5)]">{floatPts.text}</div>
+      )}
+      <div className="grid gap-5">
+        {/* Header */}
+        <header className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 mr-auto">
+            <div className="flex items-end gap-[3px] h-6" aria-hidden="true">
+              {[0.45, 0.8, 1, 0.6, 0.35].map((h, i) => <span key={i} className={`w-[4px] rounded-sm ${['bg-accent', 'bg-accent2', 'bg-hot', 'bg-violet', 'bg-fg/80'][i]} ${player.playing ? 'bob' : ''}`} style={{ height: `${h * 100}%`, animationDelay: `${-i * 110}ms` }} />)}
+            </div>
+            <h1 className="font-display font-extrabold tracking-tight leading-none">
+              <span className="font-px text-base sm:text-lg" style={{ color: '#ffd23f', textShadow: '3px 3px 0 #e5484d, 6px 6px 0 rgba(0,0,0,.5)' }}>HALF SECOND</span>
+            </h1>
+          </div>
+          <div className="flex p-1 rounded-full bg-surface border border-line text-sm font-semibold" role="tablist">
+            {['endless', 'daily'].map(m => (
+              <button key={m} role="tab" aria-selected={mode === m} onClick={() => mode !== m && setMode(m)}
+                className={`h-8 px-4 rounded-full capitalize transition ${mode === m ? 'bg-fg text-black' : 'text-muted hover:text-fg'}`}>
+                {m === 'daily' ? 'Daily' : 'Endless'}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setShowSettings(true)} aria-label="Artist pool settings"
+            className="w-10 h-10 rounded-full bg-surface border border-line grid place-items-center text-muted hover:text-fg">
+            <Icon.gear className="w-[18px] h-[18px]" />
+          </button>
+        </header>
+
+        {/* Player card: level + scores */}
+        <div className="rounded-2xl glass border border-line p-4 grid gap-3">
+          <div className="flex items-center gap-3">
+            <div className="shrink-0 w-11 h-11 rounded-xl grid place-items-center font-display font-extrabold text-lg text-black bg-gradient-to-br from-accent2 via-hot to-violet -rotate-3 shadow-[0_6px_20px_-6px_rgba(255,61,129,.7)]">{lvl.i + 1}</div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span className="font-display font-bold text-[15px] truncate">{lvl.name}</span>
+                <span className="ml-auto font-mono text-[11px] text-muted tnum shrink-0">{fmtNum(xp)}{lvl.next ? ` / ${fmtNum(lvl.next)}` : ''} XP</span>
+              </div>
+              <div className="mt-1.5 h-2 rounded-full bg-raised overflow-hidden">
+                <div className="xp-fill h-full rounded-full transition-[width] duration-700" style={{ width: `${lvlPct}%` }} />
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-xs text-muted font-semibold uppercase tracking-[.12em]">
+            {mode === 'daily'
+              ? <><span className="text-fg">Daily #{dayNumber(dailyDate)}</span><span>🔥 {dailyStats.streak} day streak</span><span className="ml-auto tnum">{dailyStats.wins}/{dailyStats.played} won</span></>
+              : <><span className="text-fg tnum">Score {fmtNum(session.points)}</span><span className="tnum">Best {fmtNum(Math.max(best, session.points))}</span>{session.streak > 0 && <span className="text-accent2 tnum">🔥 {session.streak}</span>}<span className="ml-auto">{poolArtists.length} artists{hitsOnly ? ' · hits' : ''}</span></>}
+          </div>
+        </div>
+
+        {mode === 'endless' && (
+          <div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1" role="radiogroup" aria-label="Artist category">
+            {CATEGORIES.map(c => {
+              const on = cat === c.key;
+              return (
+                <button key={c.key} role="radio" aria-checked={on} onClick={() => chooseCat(c.key)}
+                  className={`shrink-0 h-9 px-4 rounded-full text-sm font-bold border transition ${on ? 'bg-sea text-[#03121f] border-sea shadow-[0_0_24px_-6px_rgba(56,225,255,.8)]' : 'border-line bg-surface/70 text-muted hover:text-fg hover:border-muted'}`}>
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {status === 'error' && (
+          <div className="rounded-2xl border border-miss/40 bg-miss/10 p-5">
+            <p className="font-semibold">Couldn't load a song.</p>
+            <p className="text-sm text-muted mt-1">{err} Check your connection, then try again.</p>
+            <button onClick={() => loadRound(mode)} className="mt-4 h-10 px-5 rounded-full bg-fg text-black text-sm font-bold">Try again</button>
+          </div>
+        )}
+
+        {finished && track && (
+          <Reveal track={track} status={status} guesses={guesses} player={player} volume={volume} setVolume={setVolume}
+            share={share} mode={track.mode} onNext={next} onEndless={() => setMode('endless')} result={result} />
+        )}
+
+        {!finished && status !== 'error' && (
+          <>
+            <section className="rounded-2xl glass border border-line p-5 sm:p-6 grid gap-5">
+              <div className="flex items-center gap-2">
+                <div>
+                  <span className="block text-xs font-bold uppercase tracking-[.14em] text-muted">Attempt {stageIdx + 1} of {STAGES.length}</span>
+                  <span className="block font-mono text-xs text-accent2 tnum mt-0.5">{status === 'loading' ? 'loading…' : `${fmtSec(limit)} unlocked`}</span>
+                </div>
+                <div key={onTheLine} className="pop ml-auto rotate-2 rounded-xl px-3 py-1.5 bg-gradient-to-br from-near to-accent2 text-black text-right shadow-[0_6px_24px_-8px_rgba(245,197,66,.6)]">
+                  <span className="block font-display font-extrabold text-xl leading-none tnum">{fmtNum(onTheLine)}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-[.12em] mt-0.5">pts on the line</span>
+                </div>
+              </div>
+              <Waveform seed={track ? track.id : 'loading'} span={SNIPPET_SPAN} unlocked={limit} pos={player.pos} marks={STAGES} sub={POINTS.map(fmtNum)} loading={status === 'loading'} playing={player.playing} />
+              <Controls player={player} limit={limit} volume={volume} setVolume={setVolume} disabled={status !== 'playing' || !player.ready} />
+            </section>
+
+            <div key={'shake' + shake} className={shake ? 'shake' : ''}>
+              <GuessRows guesses={guesses} current={status === 'playing' ? guesses.length : -1} />
+            </div>
+
+            <GuessBox onGuess={guess} disabled={status !== 'playing'} />
+
+            <div className="flex gap-2 flex-wrap">
+              <button id="skip-btn" onClick={skip} disabled={status !== 'playing'}
+                className="flex-1 h-11 rounded-full border border-line text-sm font-semibold hover:border-muted disabled:opacity-40 transition flex items-center justify-center gap-2">
+                <Icon.skip className="w-4 h-4" />{nextStep ? `Skip (+${fmtSec(nextStep)})` : 'Skip (last try)'}
+              </button>
+              <button id="giveup-btn" onClick={giveUp} disabled={status !== 'playing'}
+                className="flex-1 h-11 rounded-full border border-line text-sm font-semibold text-miss hover:border-miss/60 disabled:opacity-40 transition flex items-center justify-center gap-2">
+                <Icon.flag className="w-4 h-4" />Give Up
+              </button>
+              {mode === 'endless' && (
+                <button onClick={next} disabled={status === 'loading'}
+                  className="flex-1 h-11 rounded-full border border-line text-sm font-semibold text-muted hover:text-fg hover:border-muted disabled:opacity-40 transition flex items-center justify-center gap-2">
+                  <Icon.next className="w-4 h-4" />Next Song
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-dim -mt-1">Space plays the clip. Faster = more points. Win in a row for 🔥 streak bonus. 🟨 = right artist (+{ARTIST_BONUS} if you miss).</p>
+          </>
+        )}
+
+        <footer className="text-[11px] text-dim pt-2 border-t border-line/60">
+          Previews and artwork from the iTunes Search API. Songs released 2016 or later.
+        </footer>
+      </div>
+
+      {showSettings && <Settings hitsOnly={hitsOnly} setHitsOnly={setHitsOnly} allArtists={allArtists} enabled={enabled} setEnabled={setPicks} custom={custom} setCustom={setCustom} onClose={() => setShowSettings(false)} />}
+    </>
+  );
+}
+
+/* =====================================================================
+   Anime Abyss: open-ended prompts, rarer valid answers dive deeper.
+   Two dive types:
+     Anime dive      answers are shows,      rarity = AniList popularity (users with it on a list)
+     Character dive  answers are characters, rarity = AniList favourites
+   Anime prompts are pre-checked on AniList: each needs 10+ valid answers before it is shown.
+   ===================================================================== */
+const ANI_URL = 'https://graphql.anilist.co';
+const DIVE_LEN = 7, PROMPT_SECONDS = 30, METERS_PER_PT = 15, TAG_MIN_RANK = 60, MIN_VALID = 10;
+const MAX_DEPTH = DIVE_LEN * 100 * METERS_PER_PT;
+const ZONES = [
+  { key: 'sunlit',   name: 'Tourist Trap',   pts: 10,  min: 300000, cmin: 20000, emoji: '🗼', color: '#7dd3fc', fans: '300k+ fans',     favs: '20k+ favs' },
+  { key: 'twilight', name: 'Local Favorite', pts: 30,  min: 100000, cmin: 5000,  emoji: '🍡', color: '#86efac', fans: '100k–300k fans', favs: '5k–20k favs' },
+  { key: 'midnight', name: 'Back Alley',     pts: 60,  min: 30000,  cmin: 1000,  emoji: '🏮', color: '#fbbf24', fans: '30k–100k fans',  favs: '1k–5k favs' },
+  { key: 'abyssal',  name: 'Hidden Shrine',  pts: 85,  min: 8000,   cmin: 150,   emoji: '⛩️', color: '#fb7185', fans: '8k–30k fans',    favs: '150–1k favs' },
+  { key: 'hadal',    name: 'Kitsune Spirit', pts: 100, min: 0,      cmin: 0,     emoji: '🦊', color: '#f472b6', fans: 'under 8k fans',  favs: 'under 150 favs' }
+];
+const zoneFor = (n, chars, pool) => (chars ? ZONES : animeZones(pool)).find(z => n >= (chars ? z.cmin : z.min)) || ZONES[ZONES.length - 1];
+const zoneByKey = k => ZONES.find(z => z.key === k);
+
+
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const SEASON_NAME = { WINTER: 'Winter', SPRING: 'Spring', SUMMER: 'Summer', FALL: 'Fall' };
+const CUR_YEAR = new Date().getFullYear();
+const article = w => (/^[aeiou]/i.test(w) ? 'an' : 'a');
+const pickR = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+const normStudio = s => s.toLowerCase().replace(/studio/g, '').replace(/[^a-z0-9]/g, '');
+const aniTitle = m => (m && m.title && (m.title.english || m.title.romaji)) || 'Unknown';
+const aniYear = m => (m && (m.seasonYear || (m.startDate && m.startDate.year))) || null;
+const hasTag = (m, tags) => (m.tags || []).some(t => tags.includes(t.name) && t.rank >= TAG_MIN_RANK && !t.isMediaSpoiler);
+const studiosOf = m => ((m.studios && m.studios.nodes) || []).map(s => s.name);
+const hasStudio = (m, s) => studiosOf(m).some(n => normStudio(n) === normStudio(s));
+const mainChars = m => (m.characters && m.characters.nodes) || [];
+const ageOf = c => { const n = c && c.age ? parseInt(String(c.age).match(/\d+/) || '', 10) : NaN; return Number.isFinite(n) ? n : null; };
+// A character's real shows: main roles first, then supporting. Cameos (BACKGROUND) only count if there's nothing else.
+const ROLE_RANK = { MAIN: 0, SUPPORTING: 1, BACKGROUND: 2 };
+const charMedia = c => {
+  const edges = (c.media && c.media.edges) || [];
+  if (!edges.length) return (c.media && c.media.nodes) || [];
+  const real = edges.filter(e => e.characterRole !== 'BACKGROUND');
+  return (real.length ? real : edges).map((e, i) => ({ e, i }))
+    .sort((a, b) => ((ROLE_RANK[a.e.characterRole] ?? 1) - (ROLE_RANK[b.e.characterRole] ?? 1)) || a.i - b.i)
+    .slice(0, 3).map(x => x.e.node);
+};
+const charShow = c => (charMedia(c)[0] ? aniTitle(charMedia(c)[0]) : '');
+const genreLabel = g => ({ 'Sci-Fi': 'sci-fi', 'Slice of Life': 'slice-of-life', 'Mahou Shoujo': 'magical girl' }[g] || g.toLowerCase());
+
+const PROBE_FIELDS = 'id title { romaji english } popularity season seasonYear startDate { year } format episodes duration source(version: 3) averageScore genres tags { name rank isMediaSpoiler } studios(isMain: true) { nodes { name } } coverImage { medium large } siteUrl';
+const MEDIA_FIELDS = PROBE_FIELDS + ' description(asHtml: false) characters(role: MAIN, perPage: 6) { nodes { name { full } age dateOfBirth { month } } }';
+const CHAR_FIELDS = 'id name { full native first } image { medium large } gender age dateOfBirth { month day } description favourites siteUrl media(type: ANIME, sort: POPULARITY_DESC, perPage: 6) { edges { characterRole node { id popularity episodes title { romaji english } format seasonYear startDate { year } studios(isMain: true) { nodes { name } } genres tags { name rank isMediaSpoiler } } } }';
+
+const slimMedia = m => m && ({ id: m.id, title: aniTitle(m), pop: m.popularity || 0, year: aniYear(m), cover: m.coverImage && (m.coverImage.large || m.coverImage.medium), url: m.siteUrl });
+const slimChar = c => c && ({ id: c.id, title: c.name.full, sub: charShow(c), pop: c.favourites || 0, cover: c.image && (c.image.large || c.image.medium), url: c.siteUrl });
+
+async function anilist(query, variables = {}, retries = 2, partial = false) {
+  let r;
+  try {
+    r = await fetch(ANI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ query, variables }) });
+  } catch (e) {
+    // AniList's rate-limit replies carry no CORS headers, so a 429 shows up here as a network error. Wait and retry.
+    if (retries > 0) { await new Promise(res => setTimeout(res, 4000)); return anilist(query, variables, retries - 1, partial); }
+    throw new Error("Couldn't reach AniList. Check your connection, or wait a few seconds.");
+  }
+  if (r.status === 429) {
+    // AniList allows ~30 requests a minute; wait the time it asks for (capped) and try again.
+    const wait = Math.min(10, parseInt(r.headers.get('Retry-After') || '4', 10) || 4);
+    if (retries > 0) { await new Promise(res => setTimeout(res, wait * 1000)); return anilist(query, variables, retries - 1, partial); }
+    throw new Error('AniList is busy. Wait a few seconds and type again.');
+  }
+  const j = await r.json().catch(() => ({}));
+  // partial: aliased lookups where some names aren't found still return the ones that were.
+  if (partial && j.data) return j.data;
+  if (!r.ok || j.errors) throw new Error((j.errors && j.errors[0] && j.errors[0].message) || `AniList error ${r.status}`);
+  return j.data;
+}
+const searchCache = {};
+async function searchAnime(term) {
+  const key = 'a:' + term.toLowerCase();
+  if (searchCache[key]) return searchCache[key];
+  const d = await anilist(`query($s: String) { Page(perPage: 8) { media(search: $s, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { ${MEDIA_FIELDS} } } }`, { s: term });
+  return (searchCache[key] = d.Page.media || []);
+}
+async function searchCharacters(term) {
+  const key = 'c:' + term.toLowerCase();
+  if (searchCache[key]) return searchCache[key];
+  const d = await anilist(`query($s: String) { Page(perPage: 8) { characters(search: $s, sort: SEARCH_MATCH) { ${CHAR_FIELDS} } } }`, { s: term });
+  return (searchCache[key] = d.Page.characters || []);
+}
+
+// Drop tag prompts whose tags AniList doesn't have (cached for a week).
+let validTagSet = null;
+async function loadTagSet() {
+  if (validTagSet) return validTagSet;
+  const cached = LS.get('aa-tagset', null);
+  if (cached && Date.now() - cached.at < 7 * 86400000) return (validTagSet = new Set(cached.tags));
+  try {
+    const d = await anilist('{ MediaTagCollection { name isAdult } }');
+    const tags = d.MediaTagCollection.filter(t => !t.isAdult).map(t => t.name);
+    LS.set('aa-tagset', { at: Date.now(), tags });
+    return (validTagSet = new Set(tags));
+  } catch (e) { return null; }
+}
+
+/* ---------- Matching helpers ---------- */
+const liveTags = tags => (validTagSet ? tags.filter(t => validTagSet.has(t)) : tags);
+const hasGenre = (m, ...g) => g.every(x => (m.genres || []).includes(x));
+const yr = m => aniYear(m) || 0;
+const titleText = m => [m.title && m.title.romaji, m.title && m.title.english].filter(Boolean).join(' ').toLowerCase();
+const STUDIO_SHOWS = {
+  'MAPPA': 'Jujutsu Kaisen', 'Trigger': 'Kill la Kill', 'Kyoto Animation': 'Violet Evergarden', 'ufotable': 'Demon Slayer',
+  'Madhouse': 'Death Note', 'Bones': 'My Hero Academia', 'Shaft': 'Monogatari', 'Studio Ghibli': 'Spirited Away',
+  'Production I.G': 'Haikyu!!', 'Wit Studio': 'Attack on Titan (seasons 1–3)', 'Sunrise': 'Cowboy Bebop', 'CloverWorks': 'Bocchi the Rock!'
+};
+const studioHint = s => `${s} made ${STUDIO_SHOWS[s] || 'plenty of hits'}. Counts if they were a main studio on AniList.`;
+
+// Character appearance traits: AniList has no appearance fields, so the game checks well-known examples,
+// then the character's AniList bio (spoiler blocks removed, negated mentions skipped).
+const TRAITS = {
+  white_hair:   { text: 'Name an anime character with white or silver hair', label: 'white/silver hair', rx: [/(white|silver)[- ]hair/, /hair (?:is|was) (?:white|silver)/] },
+  pink_hair:    { text: 'Name an anime character with pink hair', label: 'pink hair', rx: [/pink[- ]hair/, /hair (?:is|was) pink/] },
+  eyepatch:     { text: 'Name an anime character who wears an eyepatch', label: 'an eyepatch', rx: [/eye ?-?patch/] },
+  katana:       { text: 'Name an anime character who fights with a katana', label: 'a katana', rx: [/katana/] },
+  glasses:      { text: 'Name an anime character who wears glasses', label: 'glasses', rx: [/\bglasses\b/, /spectacles/] },
+  red_eyes:     { text: 'Name an anime character with red eyes', label: 'red eyes', rx: [/(?:red|crimson|scarlet) eyes/, /eyes (?:are|were) (?:red|crimson|scarlet)/] },
+  twintails:    { text: 'Name an anime character who wears twin tails', label: 'twin tails', rx: [/twin ?-?tails/, /pigtails/] },
+  scar:         { text: 'Name an anime character with a scar', label: 'a scar', rx: [/\bscars?\b/, /\bscarred\b/] },
+  heterochromia:{ text: 'Name an anime character with two different eye colors', label: 'different-colored eyes', rx: [/heterochromi/, /different[- ]colou?red eyes/, /eyes (?:are|of) (?:two |different )+colou?rs/, /odd[- ]eyed/, /mismatched eyes/, /(?:left|right) eye is \w+[^.]{0,40}(?:left|right|other) (?:eye )?is \w+/, /one (?:\w+ )?eye and one \w+ eye/] },
+  horns:        { text: 'Name an anime character with horns', label: 'horns', rx: [/\bhorns?\b/, /\bhorned\b/] },
+  mask:         { text: 'Name an anime character who wears a mask', label: 'a mask', rx: [/\bmasks?\b/, /\bmasked\b/] },
+  ponytail:     { text: 'Name an anime character with a ponytail', label: 'a ponytail', rx: [/pony ?-?tail/] }
+};
+const TRAIT_KNOWN = {
+  white_hair: ['Satoru Gojou', 'Killua Zoldyck', 'Kakashi Hatake', 'Gintoki Sakata', 'Ken Kaneki', 'Toushirou Hitsugaya', 'Allen Walker', 'Inuyasha', 'Sesshoumaru', 'Frieren', 'Emilia', 'Kaworu Nagisa', 'Jiraiya', 'Accelerator', 'Nagito Komaeda', 'Shouto Todoroki', 'Mirajane Strauss', 'Lisanna Strauss', 'Sanemi Shinazugawa', 'Juuzou Suzuya', 'Toge Inumaki', 'Echidna', 'Elaina', 'Ryou Bakura', 'Yukio Kaneshiro'],
+  pink_hair: ['Sakura Haruno', 'Zero Two', 'Natsu Dragneel', 'Yuno Gasai', 'Madoka Kaname', 'Ram', 'Hitori Gotou', 'Mitsuri Kanroji', 'Yuuji Itadori', 'Nonon Jakuzure', 'Anya Forger', 'Astolfo', 'Kusuo Saiki', 'Nyu', 'Felix Argyle', 'Yui Yuigahama', 'Inori Yuzuriha', 'Mina Ashido', 'Lala Satalin Deviluke', 'Momo Belia Deviluke'],
+  eyepatch: ['Mei Misaki', 'Rikka Takanashi', 'Masamune Date', 'Hange Zoë', 'Kenpachi Zaraki', 'Nnoitra Gilga', 'King Bradley', 'Ken Kaneki', 'Roy Mustang'],
+  katana: ['Roronoa Zoro', 'Kenpachi Zaraki', 'Tanjirou Kamado', 'Zenitsu Agatsuma', 'Ichigo Kurosaki', 'Kenshin Himura', 'Byakuya Kuchiki', 'Rukia Kuchiki', 'Shinobu Kochou', 'Giyuu Tomioka', 'Kyoujurou Rengoku', 'Mugen', 'Jin', 'Akame', 'Erza Scarlet', 'Saeko Busujima', 'Sasuke Uchiha', 'Yoriichi Tsugikuni', 'Muichirou Tokitou', 'Toushirou Hijikata', 'Sougo Okita', 'Goemon Ishikawa', 'Inosuke Hashibira', 'Sanemi Shinazugawa', 'Kokushibou', 'Maki Zenin', 'Yuuta Okkotsu', 'Toushirou Hitsugaya'],
+  glasses: ['Shinpachi Shimura', 'Hange Zoë', 'Tenya Iida', 'Uryuu Ishida', 'Kabuto Yakushi', 'Sousuke Aizen', 'Kyouya Ootori', 'Kei Tsukishima', 'Ritsuko Akagi', 'Doppo Kunikida', 'Kento Nanami', 'Kazuya Miyuki', 'Kousei Arima', 'Shino Aburame', 'Gendou Ikari', 'Futaba Sakura', 'Shino Asada', 'Byakuya Togami', 'Sakamoto'],
+  red_eyes: ['Megumin', 'Yunyun', 'Itachi Uchiha', 'Sasuke Uchiha', 'Madara Uchiha', 'Kurumi Tokisaki', 'Akame', 'Ken Kaneki', 'Accelerator', 'Shalltear Bloodfallen', 'Alucard', 'Kyuubey', 'Muzan Kibutsuji', 'Ryuk', 'Kurapika', 'Kurenai Yuuhi', 'Hiei', 'Kaguya Shinomiya', 'Yuuki Konno', 'Raphtalia', 'Yor Forger', 'Gilgamesh', 'Shiro', 'Tomura Shigaraki'],
+  twintails: ['Rin Toosaka', 'Nico Yazawa', 'Azusa Nakano', 'Kurumi Tokisaki', 'Nagisa Shiota', 'Kanna Kamui', 'Yuno Gasai', 'Miku Hatsune', 'Asuka Langley Souryuu', 'Mikan Tsumiki', 'Hifumi Takimoto', 'Nagi Sanzenin', 'Madoka Kaname', 'Hikari Horaki'],
+  scar: ['Roronoa Zoro', 'Kenshin Himura', 'Tanjirou Kamado', 'Sanemi Shinazugawa', 'Monkey D. Luffy', 'Shanks', 'Dabi', 'Shouto Todoroki', 'Iruka Umino', 'Guts', 'Kakashi Hatake', 'Scar', 'Kenpachi Zaraki', 'Touji Fushiguro', 'Levi', 'Makoto Shishio', 'Smoker', 'Crocodile'],
+  heterochromia: ['Shouto Todoroki', 'Mei Misaki', 'Rikka Takanashi', 'Kurumi Tokisaki', 'Ciel Phantomhive', 'Seijuurou Akashi', 'Kakashi Hatake', 'Ken Kaneki', 'Obito Uchiha', 'Sasuke Uchiha', 'Lelouch Lamperouge'],
+  horns: ['Zero Two', 'Ram', 'Rem', 'Lum', 'Kanna Kamui', 'Tooru', 'Nezuko Kamado', 'Benimaru', 'Shuna', 'Shion', 'Albedo', 'Ilulu', 'Elma', 'Lucoa', 'Shuten Douji', 'Ibaraki Douji'],
+  mask: ['Kakashi Hatake', 'Obito Uchiha', 'Tobi', 'Ken Kaneki', 'Inosuke Hashibira', 'Sabito', 'Sakonji Urokodaki', 'Lelouch Lamperouge', 'Haku', 'Char Aznable', 'Mamoru Chiba', 'Kai Chisaki', 'Hotaru Haganezuka', 'Makomo', 'Uta', 'Tatara', 'Shuu Tsukiyama', 'Kakuzu', 'Ichigo Kurosaki', 'Ulquiorra Cifer'],
+  ponytail: ['Akeno Himejima', 'Kyouko Sakura', 'Kanao Tsuyuri', 'Shikamaru Nara', 'Ino Yamanaka', 'Itachi Uchiha', 'Kenshin Himura', 'Momo Yaoyorozu', 'Maki Zenin', 'Giyuu Tomioka', 'Erza Scarlet', 'Haruhi Suzumiya', 'Jin', 'Sasha Blouse', 'Toushirou Hijikata', 'Yoriichi Tsugikuni']
+};
+// Personality archetypes and "what they are": same check (known examples, then bio keywords).
+const PERSONAS = {
+  tsundere: { text: 'Name a tsundere (prickly on the outside, soft on the inside)', label: 'being a tsundere', rx: [/tsundere/],
+    known: ['Taiga Aisaka', 'Asuka Langley Souryuu', 'Rin Toosaka', 'Kurisu Makise', 'Chitoge Kirisaki', 'Mikoto Misaka', 'Hitagi Senjougahara', 'Kyou Fujibayashi', 'Eriri Spencer Sawamura', 'Shana', 'Nagi Sanzenin', 'Kirino Kousaka'] },
+  yandere: { text: 'Name a yandere (in love, and a little too dangerous about it)', label: 'being a yandere', rx: [/yandere/, /obsessive(?:ly)? (?:love|in love)/],
+    known: ['Yuno Gasai', 'Kotonoha Katsura', 'Shion Sonozaki', 'Satou Matsuzaka', 'Himiko Toga', 'Kiyohime'] },
+  kuudere: { text: 'Name a cool, expressionless character who rarely shows emotion', label: 'being cold or expressionless', rx: [/kuudere/, /emotionless/, /expressionless/, /\bstoic\b/, /rarely (?:shows|displays) (?:any )?emotion/],
+    known: ['Rei Ayanami', 'Yuki Nagato', 'Mashiro Shiina', 'Kanade Tachibana', 'Violet Evergarden', 'Mikasa Ackerman', 'Akame', 'Shiro', 'Levi', 'Giyuu Tomioka', 'Kanao Tsuyuri'] },
+  genius: { text: 'Name a character known for being a genius or a master strategist', label: 'being a genius', rx: [/\bgenius\b/, /\bprodigy\b/, /mastermind/, /strategist/, /tactician/, /\biq\b/],
+    known: ['Light Yagami', 'L Lawliet', 'Lelouch Lamperouge', 'Shikamaru Nara', 'Senkuu Ishigami', 'Kurisu Makise', 'Kiyotaka Ayanokouji', 'Kaguya Shinomiya', 'Miyuki Shirogane', 'Sora', 'Shiro', 'Norman', 'Ray', 'Emma', 'Shikamaru Nara', 'Kurapika', 'Meruem'] },
+  glutton: { text: 'Name a character who is always hungry', label: 'a huge appetite', rx: [/glutton/, /always hungry/, /insatiable appetite/, /(?:huge|big|enormous|bottomless|large) (?:appetite|stomach)/, /eats? (?:a lot|enormous|huge|large amounts)/],
+    known: ['Monkey D. Luffy', 'Son Gokuu', 'Sasha Blouse', 'Index', 'Chouji Akimichi', 'Mitsuri Kanroji', 'Toriko', 'Artoria Pendragon', 'Naruto Uzumaki', 'Inosuke Hashibira'] },
+  lazy: { text: 'Name a character who would rather be napping', label: 'being lazy or sleepy', rx: [/\blazy\b/, /laziness/, /sleepy/, /always (?:sleeping|napping|tired)/, /loves? (?:to )?(?:sleep|nap)/, /energy[- ]conserv/],
+    known: ['Shikamaru Nara', 'Gintoki Sakata', 'Houtarou Oreki', 'Umaru Doma', 'Gabriel Tenma White', 'Hachiman Hikigaya', 'Saitama', 'Kazuma Satou', 'Aqua'] },
+  lost: { text: 'Name a character with a famously terrible sense of direction', label: 'getting lost', rx: [/sense of direction/, /gets? lost/, /getting lost/, /directionally/],
+    known: ['Roronoa Zoro', 'Ryouga Hibiki', 'Akeno Himejima', 'Mugi Tsumugi Kotobuki'] },
+  undercover: { text: 'Name a character hiding a secret identity', label: 'a secret identity', rx: [/double life/, /secret identity/, /undercover/, /in disguise/, /alter ego/, /disguises? (?:himself|herself|themselves)/],
+    known: ['Loid Forger', 'Yor Forger', 'Light Yagami', 'Lelouch Lamperouge', 'Kaito Kuroba', 'Conan Edogawa', 'Shinichi Kudou', 'Ai Hoshino', 'Reiner Braun', 'Bertholdt Hoover', 'Annie Leonhart', 'Alice Nakiri'] },
+  servant: { text: 'Name a character who works as a butler or a maid', label: 'being a butler or maid', rx: [/\bbutler\b/, /\bmaid\b/],
+    known: ['Sebastian Michaelis', 'Hayate Ayasaki', 'Rem', 'Ram', 'Misaki Ayuzawa', 'Tooru', 'Mey Rin', 'Roberta', 'Yuuko Ichihara'] },
+  cat: { text: 'Name a character who is a cat (or can turn into one)', label: 'being a cat', rx: [/\b(?:cat|kitten|feline|nekomata)\b/],
+    known: ['Luna', 'Artemis', 'Jiji', 'Happy', 'Kirara', 'Yoruichi Shihouin', 'Puck', 'Madara', 'Meowth', 'Taiga', 'Kuroneko'] },
+  robot: { text: 'Name a character who is a robot, android or AI', label: 'being a robot or android', rx: [/\b(?:robot|android|cyborg|automaton|artificial intelligence)\b/],
+    known: ['Doraemon', 'Genos', 'Chii', 'Aigis', 'Vivy', 'Isla', 'Dorothy Wayneright', 'Motoko Kusanagi', 'Tachikoma', 'Android 18'] },
+  vampire: { text: 'Name a vampire character', label: 'being a vampire', rx: [/vampir/],
+    known: ['Alucard', 'Shinobu Oshino', 'Krul Tepes', 'Mikaela Hyakuya', 'Seras Victoria', 'Moka Akashiya', 'Shalltear Bloodfallen', 'Nazuna Nanakusa', 'Karin Maaka', 'Kou Yamori'] }
+};
+const nameTokens = s => stripMarks(s || '').toLowerCase().replace(/ou/g, 'o').replace(/uu/g, 'u').replace(/oo/g, 'o').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+// Multi-word names must all appear (any order); single names ("Ram", "Jin") must be the character's whole name.
+const knownName = (c, list) => {
+  const full = nameTokens(c.name && c.name.full);
+  const have = new Set(full);
+  return (list || []).some(n => { const t = nameTokens(n); return t.length > 1 ? t.every(x => have.has(x)) : full.length === 1 && full[0] === t[0]; });
+};
+function cleanDesc(d) {
+  return (d || '').replace(/~!([\s\S]*?)!~/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[_*#>`]/g, ' ').toLowerCase();
+}
+// True if any pattern appears in the text without a negation just before it ("not a vampire", "lost his glasses").
+function textHas(text, rxs) {
+  const d = cleanDesc(text);
+  for (const rx of rxs || []) {
+    const g = new RegExp(rx.source, 'g');
+    let mm;
+    while ((mm = g.exec(d))) {
+      const clause = d.slice(Math.max(0, mm.index - 60), mm.index).split(/[.!?;\n]/).pop();
+      if (!/\b(no|not|never|without|lacks?|lost|instead of|unlike)\b|n't\b/.test(clause)) return true;
+    }
+  }
+  return false;
+}
+const charEdges = c => { const e = (c.media && c.media.edges) || []; const real = e.filter(x => x.characterRole !== 'BACKGROUND'); return real.length ? real : e; };
+const charHasMedia = (c, fn) => charMedia(c).some(fn);
+const charRoleIn = (c, role, fn) => charEdges(c).some(e => e.characterRole === role && fn(e.node));
+
+/* ---------- Answer pools (difficulty) ---------- */
+// The pool decides which answers count, how the rarity tiers are cut, and which examples are shown.
+const POOLS = {
+  mainstream:   { key: 'mainstream',   label: 'Mainstream',   blurb: 'Top 300 most popular anime', rank: 300,  cuts: [25, 75, 150, 225] },
+  standard:     { key: 'standard',     label: 'Standard',     blurb: 'Top 1,000 anime',            rank: 1000, cuts: [50, 150, 350, 650] },
+  unrestricted: { key: 'unrestricted', label: 'Unrestricted', blurb: 'All of AniList',             rank: null }
+};
+const POOL_KEYS = Object.keys(POOLS);
+const CUT_RANKS = [25, 50, 75, 150, 225, 300, 350, 650, 1000];
+// AniList popularity at each rank (measured Dec 2026); refreshed live every few days.
+const FALLBACK_CUTS = { 25: 627000, 50: 512000, 75: 444000, 150: 303000, 225: 246000, 300: 203000, 350: 185000, 650: 115000, 1000: 79000 };
+let poolCuts = FALLBACK_CUTS;
+(() => { const c = LS.get('aa-poolcuts', null); if (c && c.v) poolCuts = { ...FALLBACK_CUTS, ...c.v }; })();
+async function loadPoolCuts() {
+  const c = LS.get('aa-poolcuts', null);
+  if (c && Date.now() - c.at < 3 * 86400000) return poolCuts;
+  try {
+    const d = await anilist(`{ ${CUT_RANKS.map(r => `r${r}: Page(page: ${r}, perPage: 1) { media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) { popularity } }`).join(' ')} }`);
+    const v = {};
+    CUT_RANKS.forEach(r => { const m = d['r' + r] && d['r' + r].media[0]; if (m && m.popularity) v[r] = m.popularity; });
+    poolCuts = { ...FALLBACK_CUTS, ...v };
+    LS.set('aa-poolcuts', { at: Date.now(), v });
+  } catch (e) { /* keep the fallback numbers */ }
+  return poolCuts;
+}
+const popAtRank = r => poolCuts[r] || FALLBACK_CUTS[r];
+const poolMin = pool => (POOLS[pool] && POOLS[pool].rank ? popAtRank(POOLS[pool].rank) : 0);
+// Rarity tiers for anime answers. Inside a capped pool they're cut by popularity rank.
+const animeZones = pool => {
+  const p = POOLS[pool];
+  if (!p || !p.rank) return ZONES;
+  const ranks = [...p.cuts, p.rank];
+  return ZONES.map((z, i) => ({ ...z, min: popAtRank(ranks[i]), fans: i === 0 ? `top ${ranks[0]}` : `#${ranks[i - 1] + 1}–${fmtNum(ranks[i])}` }));
+};
+const mediaInPool = (m, pool) => (m.popularity || 0) >= poolMin(pool);
+const charInPool = (c, pool) => !poolMin(pool) || charMedia(c).some(m => mediaInPool(m, pool));
+
+/* ---------- The prompt bank ---------- */
+// Curated party-trivia prompts. Each one is checked against AniList metadata (tags at 60%+ with spoiler tags ignored,
+// studios, episodes, dates, source, genres) and, where it helps, the synopsis or character bio.
+// Anime options: tags (any of), kw (synopsis patterns, also accepted), studio, need (extra condition), args (AniList filter for the pre-check).
+// Character options: soft (known examples + bio), mneed/margs/mstudio (a show they're really in), role, need (the character themself).
+const AN = (id, cat, text, o = {}) => ({ id, mode: 'anime', cat, text, ...o });
+const CH = (id, cat, text, o = {}) => ({ id, mode: 'chars', cat, text, ...o });
+const notTitle = rx => Object.assign(m => !rx.test(titleText(m)), { excl: true });
+const BANK = [
+  /* ----- Anime: premise ----- */
+  AN('isekai', 'premise', 'Name an anime where the main character gets transported to another world', { tags: ['Isekai'] }),
+  AN('reborn', 'premise', 'Name an anime where someone dies and is reborn as someone (or something) else', { tags: ['Reincarnation'] }),
+  AN('timeloop', 'premise', 'Name an anime where someone is stuck reliving the same stretch of time', { tags: ['Time Loop'], kw: [/time loop/, /\breliv(?:e|es|ing) the same/] }),
+  AN('deathgame', 'premise', 'Name an anime where losing the game means losing your life', { tags: ['Death Game', 'Battle Royale'], kw: [/death game/] }),
+  AN('swap', 'premise', 'Name an anime where two people swap bodies', { tags: ['Body Swapping'], kw: [/swap(?:ped|s)? bodies/, /body[- ]swap/] }),
+  AN('revenge', 'premise', 'Name an anime where the main character is out for revenge', { tags: ['Revenge'], kw: [/\brevenge\b/, /\bvengeance\b/, /\bavenge\b/] }),
+  AN('trapped-game', 'premise', 'Name an anime where the characters are stuck inside a video game world', { tags: ['Virtual World'], kw: [/trapped (?:in|inside) (?:a|an|the) (?:\w+ )?(?:game|mmo)/] }),
+  AN('apocalypse', 'premise', 'Name an anime set after the end of the world', { tags: ['Post-Apocalyptic'] }),
+  AN('survival', 'premise', 'Name an anime where the cast is just trying to stay alive', { tags: ['Survival'] }),
+  AN('timeskip', 'premise', 'Name an anime with a big time skip partway through', { tags: ['Time Skip'] }),
+  AN('amnesia', 'premise', 'Name an anime where someone wakes up with no memories', { tags: ['Amnesia'], kw: [/\bamnesia\b/, /lost (?:all )?(?:of )?(?:his|her|their) memor/] }),
+  AN('powers', 'premise', 'Name an anime where people have superpowers', { tags: ['Super Power', 'Superhero'] }),
+  AN('aliens', 'premise', 'Name an anime where aliens show up', { tags: ['Aliens'] }),
+
+  /* ----- Anime: who it's about ----- */
+  AN('girl-action', 'lead', 'Name an action anime led by a girl', { tags: ['Female Protagonist'], need: m => hasGenre(m, 'Action'), args: 'genre: "Action"' }),
+  AN('antihero', 'lead', 'Name an anime whose main character is an anti-hero', { tags: ['Anti-Hero'] }),
+  AN('adults', 'lead', 'Name an anime where the main cast are all grown adults', { tags: ['Primarily Adult Cast'] }),
+  AN('kids', 'lead', 'Name an anime where the main cast are kids', { tags: ['Primarily Child Cast'] }),
+  AN('elderly', 'lead', 'Name an anime whose main character is elderly', { tags: ['Elderly Protagonist'] }),
+  AN('detective', 'lead', 'Name an anime where someone solves crimes', { tags: ['Detective'], kw: [/\bdetective\b/] }),
+  AN('teacher', 'lead', 'Name an anime where a teacher is a main character', { tags: ['Teacher'] }),
+  AN('shut-in', 'lead', 'Name an anime whose main character barely leaves their room', { tags: ['Hikikomori'], kw: [/hikikomori/, /shut-?in/, /never leaves? (?:his|her|their) room/] }),
+  AN('office', 'lead', 'Name an anime about life at an office job', { tags: ['Work', 'Office', 'Office Lady'] }),
+  AN('animal-cast', 'lead', 'Name an anime where the main cast are animals', { tags: ['Primarily Animal Cast'] }),
+
+  /* ----- Anime: vibes ----- */
+  AN('food', 'vibe', 'Name an anime that will make you hungry', { tags: ['Food'] }),
+  AN('iyashikei', 'vibe', 'Name an anime that exists purely to calm you down', { tags: ['Iyashikei'] }),
+  AN('cgdct', 'vibe', 'Name a "cute girls doing cute things" anime', { tags: ['Cute Girls Doing Cute Things'] }),
+  AN('cry', 'vibe', 'Name an anime that is guaranteed to make you cry', { tags: ['Tragedy'] }),
+  AN('parody', 'vibe', 'Name an anime that makes fun of other anime', { tags: ['Parody', 'Satire', 'Meta'] }),
+  AN('found-family', 'vibe', 'Name an anime where a group of strangers become a family', { tags: ['Found Family'] }),
+  AN('horror', 'vibe', 'Name a horror anime that actually scares people', { need: m => hasGenre(m, 'Horror'), args: 'genre: "Horror"' }),
+  AN('psych', 'vibe', 'Name a psychological thriller anime', { need: m => hasGenre(m, 'Psychological', 'Thriller'), args: 'genre: "Psychological"' }),
+  AN('slapstick', 'vibe', 'Name a comedy anime that is pure chaos', { tags: ['Slapstick', 'Surreal Comedy'] }),
+
+  /* ----- Anime: worlds ----- */
+  AN('space', 'world', 'Name an anime set in outer space', { tags: ['Space'] }),
+  AN('cyberpunk', 'world', 'Name a cyberpunk anime', { tags: ['Cyberpunk'] }),
+  AN('pirates', 'world', 'Name an anime with pirates', { tags: ['Pirates'] }),
+  AN('blades', 'world', 'Name an anime with samurai or ninja', { tags: ['Samurai', 'Ninja'] }),
+  AN('vampires', 'world', 'Name an anime with vampires', { tags: ['Vampire'] }),
+  AN('dragons', 'world', 'Name an anime with dragons', { tags: ['Dragons'] }),
+  AN('crime', 'world', 'Name an anime where the mafia or yakuza are involved', { tags: ['Yakuza', 'Mafia'] }),
+  AN('doctors', 'world', 'Name an anime about doctors or medicine', { tags: ['Medicine'] }),
+  AN('countryside', 'world', 'Name an anime set out in the countryside', { tags: ['Rural'] }),
+  AN('zombies', 'world', 'Name an anime with zombies', { tags: ['Zombie'] }),
+  AN('gods', 'world', 'Name an anime where gods walk among the characters', { tags: ['Gods'] }),
+  AN('military', 'world', 'Name an anime about soldiers at war', { tags: ['Military'] }),
+
+  /* ----- Anime: hobbies and sports ----- */
+  AN('band', 'hobby', 'Name an anime about being in a band', { tags: ['Band'] }),
+  AN('idol', 'hobby', 'Name an idol anime', { tags: ['Idol'] }),
+  AN('team-sport', 'hobby', 'Name an anime about a team sport', { tags: ['Basketball', 'Volleyball', 'Baseball', 'Football', 'Rugby'], probeArgs: 'genre: "Sports"' }),
+  AN('solo-sport', 'hobby', "Name a sports anime where there's no ball", { tags: ['Swimming', 'Cycling', 'Boxing', 'Archery', 'Fencing', 'Skateboarding', 'Martial Arts', 'Wrestling'], need: m => hasGenre(m, 'Sports'), probeArgs: 'genre: "Sports"' }),
+  AN('gamble', 'hobby', 'Name an anime where everything rides on a bet', { tags: ['Gambling'] }),
+  AN('cards', 'hobby', 'Name an anime where card or board games decide everything', { tags: ['Card Battle', 'Board Game', 'Shogi', 'Go', 'Mahjong', 'Karuta'] }),
+  AN('otaku', 'hobby', 'Name an anime about otaku', { tags: ['Otaku Culture'] }),
+  AN('wheels', 'hobby', 'Name an anime about cars or motorcycles', { tags: ['Motorcycles', 'Cars'] }),
+  AN('outdoors', 'hobby', 'Name an anime about camping, fishing or climbing mountains', { tags: ['Camping', 'Fishing', 'Mountaineering'] }),
+
+  /* ----- Anime: studios ----- */
+  AN('mappa', 'studio', "Name a MAPPA anime that isn't Jujutsu Kaisen or Attack on Titan", { studio: 'MAPPA', need: notTitle(/jujutsu|shingeki|attack on titan/) }),
+  AN('kyoani', 'studio', 'Name a Kyoto Animation anime', { studio: 'Kyoto Animation' }),
+  AN('ghibli', 'studio', 'Name a Studio Ghibli movie', { studio: 'Studio Ghibli', need: m => m.format === 'MOVIE' }),
+  AN('trigger', 'studio', 'Name an anime by Studio Trigger', { studio: 'Trigger' }),
+  AN('madhouse-old', 'studio', 'Name a Madhouse anime from before 2010', { studio: 'Madhouse', need: m => yr(m) && yr(m) < 2010 }),
+  AN('shaft', 'studio', 'Name an anime by Shaft (head tilts welcome)', { studio: 'Shaft' }),
+  AN('ufotable', 'studio', "Name a ufotable anime that isn't Demon Slayer", { studio: 'ufotable', need: notTitle(/kimetsu|demon slayer/) }),
+  AN('bones', 'studio', "Name a Bones anime that isn't My Hero Academia", { studio: 'Bones', need: notTitle(/boku no hero|my hero academia/) }),
+  AN('sunrise', 'studio', "Name a Sunrise anime that isn't Gundam", { studio: 'Sunrise', need: notTitle(/gundam/) }),
+  AN('pig', 'studio', 'Name an anime by Production I.G', { studio: 'Production I.G' }),
+
+  /* ----- Anime: eras, formats, sources ----- */
+  AN('long', 'era', 'Name an anime with over 100 episodes', { need: m => (m.episodes || 0) > 100, args: 'episodes_greater: 100' }),
+  AN('shorts', 'era', 'Name a short-form anime (episodes under 15 minutes)', { need: m => m.duration && m.duration < 15 && m.format !== 'MOVIE', args: 'duration_lesser: 15, format_in: [TV, TV_SHORT, ONA]' }),
+  AN('movie-2010s', 'era', 'Name an anime movie from the 2010s', { need: m => m.format === 'MOVIE' && yr(m) >= 2010 && yr(m) <= 2019, args: 'format_in: [MOVIE], startDate_greater: 20091231, startDate_lesser: 20200101' }),
+  AN('nineties', 'era', 'Name an anime that started in the 1990s', { need: m => yr(m) >= 1990 && yr(m) <= 1999, args: 'startDate_greater: 19891231, startDate_lesser: 20000101' }),
+  AN('mecha-retro', 'era', 'Name a giant robot anime from before 2000', { need: m => hasGenre(m, 'Mecha') && yr(m) && yr(m) < 2000, args: 'genre: "Mecha", startDate_lesser: 20000101' }),
+  AN('supernatural-00s', 'era', 'Name a supernatural anime from the 2000s', { need: m => hasGenre(m, 'Supernatural') && yr(m) >= 2000 && yr(m) <= 2009, args: 'genre: "Supernatural", startDate_greater: 19991231, startDate_lesser: 20100101' }),
+  AN('mystery-new', 'era', 'Name a mystery anime from 2015 or later', { need: m => hasGenre(m, 'Mystery') && yr(m) >= 2015, args: 'genre: "Mystery", startDate_greater: 20141231' }),
+  AN('original', 'source', 'Name an anime original (not based on a manga, novel or game)', { need: m => m.source === 'ORIGINAL', args: 'source_in: [ORIGINAL]' }),
+  AN('game-src', 'source', 'Name an anime based on a video game', { need: m => m.source === 'VIDEO_GAME', args: 'source_in: [VIDEO_GAME]' }),
+  AN('vn-src', 'source', 'Name an anime based on a visual novel', { need: m => m.source === 'VISUAL_NOVEL', args: 'source_in: [VISUAL_NOVEL]' }),
+  AN('ln-short', 'source', 'Name a light novel adaptation with 12 or fewer episodes', { need: m => m.source === 'LIGHT_NOVEL' && m.episodes && m.episodes <= 12, args: 'source_in: [LIGHT_NOVEL], episodes_lesser: 13' }),
+  AN('webnovel', 'source', 'Name an anime adapted from a web novel', { need: m => m.source === 'WEB_NOVEL', args: 'source_in: [WEB_NOVEL]' }),
+  AN('top-rated', 'source', 'Name an anime rated 85 or higher on AniList', { need: m => (m.averageScore || 0) >= 85, args: 'averageScore_greater: 84' }),
+  AN('flop', 'source', 'Name an anime rated below 60 on AniList (a certified flop)', { need: m => m.averageScore && m.averageScore < 60, args: 'averageScore_lesser: 60' }),
+
+  /* ----- Characters: looks ----- */
+  ...Object.entries(TRAITS).map(([k, T]) => CH('look-' + k, 'look', T.text, { soft: true, label: T.label, rx: T.rx, known: TRAIT_KNOWN[k] })),
+  /* ----- Characters: personality and what they are ----- */
+  ...Object.entries(PERSONAS).map(([k, T]) => CH('who-' + k, 'persona', T.text, { soft: true, label: T.label, rx: T.rx, known: T.known })),
+  /* ----- Characters: the shows they're from ----- */
+  CH('c-mappa', 'show', 'Name a character from a MAPPA anime', { mstudio: 'MAPPA' }),
+  CH('c-ufotable', 'show', 'Name a character from a ufotable anime', { mstudio: 'ufotable' }),
+  CH('c-kyoani', 'show', 'Name a character from a Kyoto Animation anime', { mstudio: 'Kyoto Animation' }),
+  CH('c-bones', 'show', 'Name a character from a Bones anime', { mstudio: 'Bones' }),
+  CH('c-trigger', 'show', 'Name a character from a Studio Trigger anime', { mstudio: 'Trigger' }),
+  CH('c-ghibli', 'show', 'Name a character from a Studio Ghibli film', { mstudio: 'Studio Ghibli' }),
+  CH('c-sports-f', 'show', 'Name a female character from a sports anime', { mneed: m => hasGenre(m, 'Sports'), margs: 'genre: "Sports"', need: c => c.gender === 'Female' }),
+  CH('c-mahou-m', 'show', 'Name a male character from a magical girl anime', { mneed: m => hasGenre(m, 'Mahou Shoujo'), margs: 'genre: "Mahou Shoujo"', need: c => c.gender === 'Male' }),
+  CH('c-retro', 'show', 'Name a character from an anime that started before 2000', { mneed: m => yr(m) && yr(m) < 2000, margs: 'startDate_lesser: 20000101' }),
+  CH('c-2020s', 'show', 'Name a main character from an anime that started in 2020 or later', { role: 'MAIN', mneed: m => yr(m) >= 2020, margs: 'startDate_greater: 20191231' }),
+  CH('c-isekai', 'show', 'Name a character from an isekai anime', { mneed: m => hasTag(m, ['Isekai']), margs: `tag: "Isekai", minimumTagRank: ${TAG_MIN_RANK}` }),
+  CH('c-idol', 'show', 'Name a character from an idol anime', { mneed: m => hasTag(m, ['Idol']), margs: `tag: "Idol", minimumTagRank: ${TAG_MIN_RANK}` }),
+  CH('c-long', 'show', 'Name a character from an anime with over 100 episodes', { mneed: m => (m.episodes || 0) > 100, margs: 'episodes_greater: 100' }),
+  CH('c-horror', 'show', 'Name a character from a horror anime', { mneed: m => hasGenre(m, 'Horror'), margs: 'genre: "Horror"' }),
+  CH('c-romance-side', 'show', 'Name a side character (not a lead) from a romance anime', { role: 'SUPPORTING', mneed: m => hasGenre(m, 'Romance'), margs: 'genre: "Romance"' }),
+  CH('c-mecha', 'show', 'Name a character from a mecha anime', { mneed: m => hasGenre(m, 'Mecha'), margs: 'genre: "Mecha"' }),
+  CH('c-sports-m', 'show', 'Name a main character from a sports anime', { role: 'MAIN', mneed: m => hasGenre(m, 'Sports'), margs: 'genre: "Sports"' }),
+  /* ----- Characters: profile ----- */
+  CH('p-ancient', 'profile', 'Name an anime character older than 100', { need: c => { const a = ageOf(c); return a != null && a > 100; }, hint: 'Uses the age on their AniList page.', why: c => `${c.name.full}'s listed age: ${c.age || 'unknown'}.` }),
+  CH('p-kid', 'profile', 'Name an anime character younger than 10', { need: c => { const a = ageOf(c); return a != null && a < 10; }, hint: 'Uses the age on their AniList page.', why: c => `${c.name.full}'s listed age: ${c.age || 'unknown'}.` }),
+  CH('p-october', 'profile', 'Name an anime character born in October (spooky season)', { need: c => c.dateOfBirth && c.dateOfBirth.month === 10, hint: 'Uses the birthday on their AniList page.' }),
+  CH('p-summer', 'profile', 'Name an anime character with a summer birthday (June to August)', { need: c => c.dateOfBirth && [6, 7, 8].includes(c.dateOfBirth.month), hint: 'Uses the birthday on their AniList page.' }),
+  CH('p-k', 'profile', 'Name an anime character whose first name starts with K', { need: c => ((c.name && (c.name.first || c.name.full)) || '').trim().toUpperCase().startsWith('K'), hint: 'Uses the first name on their AniList page.', why: c => `${c.name.full}'s first name is listed as “${c.name.first || c.name.full}”.` }),
+  CH('p-y', 'profile', 'Name an anime character whose first name starts with Y', { need: c => ((c.name && (c.name.first || c.name.full)) || '').trim().toUpperCase().startsWith('Y'), hint: 'Uses the first name on their AniList page.', why: c => `${c.name.full}'s first name is listed as “${c.name.first || c.name.full}”.` })
+];
+const BANK_BY_ID = Object.fromEntries(BANK.map(b => [b.id, b]));
+
+/* ---------- Turning a bank entry into a playable prompt ---------- */
+const promptMemo = {};
+function bankPrompt(b) {
+  if (b.mode === 'anime') {
+    const tags = b.tags ? liveTags(b.tags) : null;
+    const loose = (tags && tags.length) || b.kw;
+    const test = m => (!loose || (tags && tags.length && hasTag(m, tags)) || (b.kw && textHas(m.description, b.kw)))
+      && (!b.studio || hasStudio(m, b.studio)) && (!b.need || b.need(m));
+    const probe = b.studio ? { studio: b.studio }
+      : b.probeArgs ? { args: b.probeArgs }
+      // AniList's tag_in means "has all of these", so the pre-check filters on the first (main) tag only.
+      : tags && tags.length ? { args: [`tag: $v, minimumTagRank: ${TAG_MIN_RANK}`, b.args].filter(Boolean).join(', '), v: ['String', tags[0]] }
+      : b.args ? { args: b.args } : null;
+    const hint = b.hint || (b.studio ? studioHint(b.studio)
+      : tags && tags.length ? `Counts if AniList tags it (60%+ score, spoiler tags ignored)${b.kw ? ' or its synopsis says so' : ''}.`
+      : 'Checked against AniList: format, dates, episodes, source, score and genres.');
+    return { b, text: b.text, hint, tags, test, probe };
+  }
+  if (b.soft) {
+    return { b, chars: true, trait: true, text: b.text, label: b.label,
+      hint: 'Checked against well-known examples and their AniList bio. If the game can’t confirm a right answer, you can count it on the honor system.',
+      test: c => knownName(c, b.known) || textHas(c.description, b.rx) };
+  }
+  const mOk = b.mneed || (b.mstudio ? m => hasStudio(m, b.mstudio) : null);
+  const test = c => (!mOk || (b.role ? charRoleIn(c, b.role, mOk) : charHasMedia(c, mOk))) && (!b.need || b.need(c));
+  const probe = b.mstudio ? { studio: b.mstudio, chars: true } : b.margs ? { args: b.margs, chars: true } : null;
+  const hint = b.hint || (b.mstudio ? `${studioHint(b.mstudio)} Cameos don’t count.` : 'Checks the shows they’re a main or supporting character in (cameos don’t count).');
+  return { b, chars: true, text: b.text, hint, test, mOk, probe };
+}
+function buildPrompt(s) {
+  const b = (s && BANK_BY_ID[s.id]) || BANK[0];
+  return promptMemo[b.id] || (promptMemo[b.id] = bankPrompt(b));
+}
+// A bank entry can be used if AniList knows its tags (when it relies on tags).
+const bankUsable = b => {
+  if (b.mode !== 'anime' || !b.tags) return true;
+  return liveTags(b.tags).length > 0;
+};
+const specKey = s => JSON.stringify(s);
+
+/* ---------- Pre-validation ---------- */
+const probeCache = {};
+const CHAR_NEST = 'characters(sort: FAVOURITES_DESC, perPage: 6) { edges { role node { id name { full first native } gender age dateOfBirth { month day } favourites image { medium large } siteUrl } } }';
+// Runs up to 3 probes per request (aliases). Returns, per spec, the media list AniList gave back, or null on failure.
+async function runProbes(specs, page = 1) {
+  const out = [];
+  for (let b = 0; b < specs.length; b += 3) {
+    const batch = specs.slice(b, b + 3);
+    const decls = [], vars = {}, parts = [];
+    batch.forEach((s, j) => {
+      const pr = buildPrompt(s).probe;
+      const fields = PROBE_FIELDS + (pr.chars ? ' ' + CHAR_NEST : '');
+      if (pr.studio) {
+        parts.push(`p${j}: Studio(search: ${JSON.stringify(pr.studio)}) { media(isMain: true, sort: POPULARITY_DESC, page: ${page}, perPage: ${pr.chars ? 20 : 40}) { nodes { ${fields} } } }`);
+      } else {
+        let args = pr.args;
+        if (pr.v) { args = args.replace('$v', `$v${j}`); decls.push(`$v${j}: ${pr.v[0]}`); vars['v' + j] = pr.v[1]; }
+        parts.push(`p${j}: Page(page: ${page}, perPage: 25) { media(type: ANIME, isAdult: false, sort: POPULARITY_DESC, ${args}) { ${fields} } }`);
+      }
+    });
+    try {
+      const d = await anilist(`query${decls.length ? '(' + decls.join(', ') + ')' : ''} { ${parts.join(' ')} }`, vars);
+      batch.forEach((s, j) => { const x = d['p' + j]; out.push(!x ? [] : Array.isArray(x.media) ? x.media : ((x.media && x.media.nodes) || [])); });
+    } catch (e) { batch.forEach(() => out.push(null)); }
+  }
+  return out;
+}
+// Characters found inside probed shows, shaped like a character search result so prompt checks work on them.
+const charsFromMedia = list => {
+  const seen = new Set(), out = [];
+  (list || []).forEach(m => ((m.characters && m.characters.edges) || []).forEach(e => {
+    if (!e.node || seen.has(e.node.id)) return;
+    seen.add(e.node.id);
+    out.push({ ...e.node, media: { edges: [{ characterRole: e.role, node: m }] } });
+  }));
+  return out;
+};
+// Picks 7 bank prompts (at most 2 per category). Anime prompts need 10+ valid answers inside the pool;
+// show-based character prompts need 3+ matching shows inside the pool.
+async function genDive(mode, seed, pool = 'standard') {
+  await Promise.all([loadTagSet(), loadPoolCuts()]);
+  const rng = mulberry32(hashStr(`atlas-${mode}-${pool}-v4:` + seed));
+  const deck = shuffle(BANK.filter(b => b.mode === mode && bankUsable(b)), rng);
+  const perCat = {};
+  let di = 0;
+  const draw = (cap = 2) => {
+    for (let n = di; n < deck.length; n++) {
+      const b = deck[n];
+      if (!b || (perCat[b.cat] || 0) >= cap) continue;
+      deck[n] = null; if (n === di) di++;
+      perCat[b.cat] = (perCat[b.cat] || 0) + 1;
+      return b;
+    }
+    return cap < 9 ? draw(cap + 1) : null;
+  };
+  const slots = Array.from({ length: DIVE_LEN }, () => draw());
+  const done = new Set();
+  for (let round = 0; round < 6; round++) {
+    const todo = slots.map((b, i) => i).filter(i => slots[i] && !done.has(i) && buildPrompt({ id: slots[i].id }).probe);
+    if (!todo.length) break;
+    const specs = todo.map(i => ({ t: 'bank', id: slots[i].id }));
+    const res = await runProbes(specs);
+    const failed = [];
+    todo.forEach((i, j) => {
+      if (res[j] == null) { done.add(i); return; } // AniList unreachable: don't block the trip
+      const P = buildPrompt(specs[j]);
+      probeCache[specKey(specs[j])] = res[j];
+      const ok = P.chars
+        ? res[j].filter(m => (!P.mOk || P.mOk(m)) && mediaInPool(m, pool)).length >= 3
+        : res[j].filter(m => P.test(m) && mediaInPool(m, pool)).length >= MIN_VALID;
+      if (ok) done.add(i); else failed.push(i);
+    });
+    if (!failed.length) break;
+    failed.forEach(i => { perCat[slots[i].cat]--; const nb = draw(); if (nb) slots[i] = nb; else done.add(i); });
+  }
+  return slots.filter(Boolean).map(b => ({ t: 'bank', id: b.id }));
+}
+
+/* ---------- Example answers after a prompt ---------- */
+const pickRandom = arr => arr[Math.floor(Math.random() * arr.length)];
+async function fetchPicks(spec, pool = 'standard') {
+  const P = buildPrompt(spec);
+  const capped = !!(POOLS[pool] && POOLS[pool].rank);
+  if (P.chars) return charPicks(spec, P, pool);
+  if (!P.probe) return { none: true };
+  const key = specKey(spec);
+  if (!probeCache[key]) { const [list] = await runProbes([spec]); probeCache[key] = list || []; }
+  const valid = probeCache[key].filter(m => P.test(m) && mediaInPool(m, pool));
+  const top = valid[0];
+  // A deeper cut: past the "Local Favorite" tier inside the pool (or under 100k fans when unrestricted).
+  const deepLine = capped ? popAtRank(POOLS[pool].cuts[1]) : 100000;
+  let deepPool = valid.filter(m => (m.popularity || 0) < deepLine);
+  if (deepPool.length < 2 && !P.probe.studio) {
+    const [more] = await runProbes([spec], capped ? 3 : 4);
+    deepPool = deepPool.concat((more || []).filter(m => P.test(m) && mediaInPool(m, pool) && (m.popularity || 0) < deepLine));
+  }
+  deepPool = deepPool.filter(m => !top || m.id !== top.id);
+  const deep = deepPool.length ? pickRandom(deepPool) : null;
+  return { top: slimMedia(top), deep: deep ? slimMedia(deep) : null };
+}
+async function charPicks(spec, P, pool) {
+  let cands = [];
+  if (P.probe) {
+    const key = specKey(spec);
+    if (!probeCache[key]) { const [list] = await runProbes([spec]); probeCache[key] = list || []; }
+    cands = charsFromMedia(probeCache[key]);
+  } else if (P.b.known) {
+    // Look up a handful of the well-known examples to compare their favourites.
+    const names = shuffle([...new Set(P.b.known)], Math.random).slice(0, 5);
+    // Page searches (not Character()) so one name AniList can't find doesn't fail the whole lookup.
+    const d = await anilist(`{ ${names.map((n, i) => `k${i}: Page(perPage: 1) { characters(search: ${JSON.stringify(n)}) { ${CHAR_FIELDS} } }`).join(' ')} }`, {}, 2, true).catch(() => null);
+    cands = d ? names.map((_, i) => d['k' + i] && d['k' + i].characters[0]).filter(Boolean) : [];
+  } else return { none: true };
+  cands = cands.filter(c => P.test(c) && charInPool(c, pool)).sort((a, b) => (b.favourites || 0) - (a.favourites || 0));
+  if (!cands.length) return { none: true };
+  const top = cands[0];
+  const deeper = cands.slice(1).filter(c => (c.favourites || 0) < Math.max(5000, (top.favourites || 0) / 4));
+  const deep = deeper.length ? pickRandom(deeper) : cands.length > 1 ? cands[cands.length - 1] : null;
+  return { top: slimChar(top), deep: deep ? slimChar(deep) : null };
+}
+
+/* ---------- Why an answer didn't count ---------- */
+function whyNot(spec, x) {
+  const P = buildPrompt(spec);
+  const b = P.b;
+  if (P.chars) {
+    const name = x.name.full;
+    if (b.soft) return `AniList's bio for ${name} doesn't mention ${b.label}, and they're not on the game's list of known examples.`;
+    if (b.why) return b.why(x);
+    if (b.need && b.mneed && P.mOk && charHasMedia(x, P.mOk) && !b.need(x)) return `${name} is listed as ${x.gender ? x.gender.toLowerCase() : 'no gender'} on AniList.`;
+    if (b.role) {
+      const r = charEdges(x).filter(e => P.mOk(e.node)).map(e => `${e.characterRole === 'MAIN' ? 'a main' : 'a supporting'} character in ${aniTitle(e.node)}`);
+      if (r.length) return `${name} is ${r.join(' and ')}.`;
+    }
+    if (b.need && !b.mneed && !b.mstudio) {
+      const dob = x.dateOfBirth && x.dateOfBirth.month ? MONTHS[x.dateOfBirth.month - 1] + (x.dateOfBirth.day ? ' ' + x.dateOfBirth.day : '') : 'not listed on AniList';
+      return `${name}'s birthday: ${dob}.`;
+    }
+    return `${name} is from ${charMedia(x).map(m => `${aniTitle(m)}${studiosOf(m).length ? ' by ' + studiosOf(m).join(', ') : ''}${aniYear(m) ? ', ' + aniYear(m) : ''}${(m.genres || []).length ? ' (' + m.genres.slice(0, 3).join('/') + ')' : ''}`).join('; ') || 'no anime on AniList'}.`;
+  }
+  const title = aniTitle(x);
+  if (P.tags && P.tags.length) {
+    const t = (x.tags || []).filter(t => P.tags.includes(t.name)).sort((a, c) => c.rank - a.rank)[0];
+    if (t && t.isMediaSpoiler) return `${title} only has “${t.name}” as a spoiler tag on AniList, so it doesn't count.`;
+    if (t && t.rank < TAG_MIN_RANK) return `Close! AniList only rates “${t.name}” at ${t.rank}% for ${title} (needs 60%).`;
+    if (!t) return `AniList doesn't tag ${title} as ${P.tags.length > 1 ? 'any of: ' + P.tags.join(', ') : '“' + P.tags[0] + '”'}, and its synopsis doesn't say so either.`;
+  }
+  if (b.studio && !hasStudio(x, b.studio)) return `${title} was made by ${studiosOf(x).join(', ') || 'a studio AniList doesn’t list'}, not ${b.studio}.`;
+  if (b.need && b.need.excl && !b.need(x)) return `${title} is exactly the one this prompt rules out. Dig deeper!`;
+  const facts = [
+    studiosOf(x).length ? `by ${studiosOf(x).join(', ')}` : null,
+    aniYear(x) ? `${x.season ? SEASON_NAME[x.season] + ' ' : ''}${aniYear(x)}` : null,
+    x.format ? x.format.replace('_', ' ') : null,
+    x.episodes ? `${x.episodes} eps` : null,
+    x.duration ? `${x.duration} min each` : null,
+    x.source ? `source: ${x.source.toLowerCase().replace('_', ' ')}` : null,
+    x.averageScore ? `score ${x.averageScore}` : null,
+    (x.genres || []).length ? x.genres.slice(0, 3).join('/') : null
+  ].filter(Boolean);
+  return `${title} doesn't fit (${facts.join(' · ')}).`;
+}
+
+/* ---------- UI pieces ---------- */
+/* ---------- The trip: a side-scrolling walk through anime Japan ----------
+   12 areas, left to right. Points move the traveler right; 700 pts (a perfect trip) reaches Sunset Hill.
+   The world is painted once into an offscreen low-res canvas; each frame copies the camera window
+   and adds the moving bits (petals, crossing lights, signs, fireworks, waves, the traveler). */
+const AREAS = [
+  { name: 'Home Town',        jp: '住宅街',     sky: ['#7ec8f2', '#d9f1ff'], ground: 'street' },
+  { name: 'Train Crossing',   jp: '踏切',       sky: ['#69b6ee', '#cdeaff'], ground: 'street' },
+  { name: 'Sakura High',      jp: '桜高校',     sky: ['#8cc8f2', '#ffe3f0'], ground: 'street' },
+  { name: 'Konbini Corner',   jp: 'コンビニ',   sky: ['#5fa9e8', '#c4e4ff'], ground: 'street' },
+  { name: 'Akihabara',        jp: '秋葉原',     sky: ['#4b8fd8', '#a8d2ff'], ground: 'street' },
+  { name: 'Shibuya Crossing', jp: '渋谷',       sky: ['#3f7ccc', '#9fc8f4'], ground: 'cross' },
+  { name: 'Rice Fields',      jp: '田んぼ',     sky: ['#56b3f0', '#e2f7ff'], ground: 'dirt' },
+  { name: 'Shrine Steps',     jp: '神社',       sky: ['#f3a467', '#ffdca3'], ground: 'stone' },
+  { name: 'Summer Festival',  jp: '夏祭り',     sky: ['#171a45', '#3a2868'], ground: 'night' },
+  { name: 'Beach Episode',    jp: '海',         sky: ['#3db4f2', '#bdeeff'], ground: 'sand' },
+  { name: 'Mt. Fuji',         jp: '富士山',     sky: ['#ee875a', '#ffc690'], ground: 'grass' },
+  { name: 'Sunset Hill',      jp: '夕焼けの丘', sky: ['#ff6f5e', '#ffbd7d'], ground: 'grass' }
+];
+const AREA_W = 128, TRIP_H = 72, GY = 56, TRIP_VIEW_W = 144, WORLD_W = AREA_W * AREAS.length, TRIP_START_X = 36;
+const MAX_PTS = DIVE_LEN * 100;
+const PTS_STEP = MAX_PTS / (AREAS.length - 1);
+const tripX = pts => TRIP_START_X + (Math.min(pts, MAX_PTS) / PTS_STEP) * AREA_W;
+// You're "in" an area once the traveler has walked into it on screen.
+const areaIndexAt = pts => Math.min(AREAS.length - 1, Math.floor(tripX(pts) / AREA_W + 1e-9));
+const ptsToReach = i => Math.max(0, ((i * AREA_W - TRIP_START_X) / AREA_W) * PTS_STEP);
+const bandFor = pts => AREAS[areaIndexAt(pts)].name;
+const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const A = hexRGB(a), B = hexRGB(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+
+let tripWorld = null;
+function getTripWorld() {
+  if (tripWorld) return tripWorld;
+  const c = document.createElement('canvas'); c.width = WORLD_W; c.height = TRIP_H;
+  const g = c.getContext('2d');
+  const r = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); };
+  const stepTri = (cx, base, h, col, slope = 1.2) => { for (let k = 0; k < h; k++) { const w = Math.round((h - k) * slope * 2); r(cx - w / 2, base - k, w, 1, col); } };
+  const house = (x, w, h, wall, roof) => {
+    r(x, GY - h, w, h, wall);
+    for (let k = 0; k < 6; k++) r(x - 2 + k, GY - h - 1 - k, w + 4 - 2 * k, 1, roof);
+    r(x + 3, GY - h + 4, 5, 4, '#8fd3ff'); r(x + w - 9, GY - h + 4, 5, 4, '#8fd3ff');
+    r(x + Math.floor(w / 2) - 2, GY - 9, 5, 9, '#7c4a2d');
+  };
+  const pole = x => { r(x, 12, 2, GY - 12, '#6b4f3a'); r(x - 4, 14, 10, 1, '#4a3628'); r(x - 3, 17, 8, 1, '#4a3628'); };
+  const wires = (ox, w) => { for (let x = 0; x < w; x++) { const s = Math.round(2 * Math.sin(Math.PI * (((ox + x) % 64) / 64))); r(ox + x, 15 + s, 1, 1, '#2d2a32'); r(ox + x, 18 + s, 1, 1, '#2d2a32'); } };
+  const sakura = x => { r(x + 5, 36, 3, GY - 36, '#6b4226'); r(x, 24, 14, 8, '#f9a8d4'); r(x - 2, 28, 18, 8, '#f472b6'); r(x + 2, 22, 10, 3, '#fbcfe8'); r(x + 3, 30, 3, 2, '#fdf2f8'); };
+  const pine = (x, base = GY) => { r(x + 2, base - 4, 2, 4, '#5b3a1e'); stepTri(x + 3, base - 4, 8, '#1f5f3f', 0.5); };
+  const torii = (x, s = 1) => { r(x, GY - 26 * s, 2, 26 * s, '#dc2626'); r(x + 16, GY - 26 * s, 2, 26 * s, '#dc2626'); r(x - 3, GY - 28 * s, 24, 2, '#1f2937'); r(x - 2, GY - 26 * s, 22, 2, '#dc2626'); r(x, GY - 21 * s, 18, 1, '#dc2626'); };
+  const person = (x, col) => { r(x + 1, GY - 8, 2, 2, '#f2c9a0'); r(x, GY - 6, 4, 4, col); r(x, GY - 2, 1, 2, '#1f2937'); r(x + 3, GY - 2, 1, 2, '#1f2937'); };
+  const cloud = (x, y) => { r(x, y, 14, 3, '#ffffff'); r(x + 3, y - 2, 7, 2, '#ffffff'); r(x + 2, y + 3, 10, 1, '#e5f3ff'); };
+
+  AREAS.forEach((a, i) => {
+    const ox = i * AREA_W;
+    // Sky in 7 flat bands, then a dithered seam into the previous area's sky.
+    for (let b = 0; b < 7; b++) r(ox, b * 8, AREA_W, 8, mix(a.sky[0], a.sky[1], b / 6));
+    if (i > 0) {
+      const p = AREAS[i - 1];
+      for (let y = 0; y < GY; y++) for (let x = 0; x < 14; x++) if ((x + y) % 2 === 0 && x < 14 - (y % 4) * 3) r(ox + x, y, 1, 1, mix(p.sky[0], p.sky[1], Math.floor(y / 8) / 6));
+    }
+    // Ground.
+    if (a.ground === 'street' || a.ground === 'cross') {
+      r(ox, GY, AREA_W, 3, '#c9ccd1'); r(ox, GY + 3, AREA_W, 13, '#5f6670');
+      for (let x = 0; x < AREA_W; x += 12) r(ox + x, GY + 9, 6, 1, '#e5e7eb');
+      if (a.ground === 'cross') for (let k = 0; k < 12; k++) r(ox + 8 + k * 10, GY + 3, 5, 13, '#eef2f7');
+    } else if (a.ground === 'dirt') { r(ox, GY, AREA_W, 16, '#a47148'); r(ox, GY, AREA_W, 1, '#4d9a3d'); for (let x = 3; x < AREA_W; x += 9) r(ox + x, GY + 6, 2, 1, '#8b5e3c'); }
+    else if (a.ground === 'stone') { r(ox, GY, AREA_W, 16, '#b8b0a6'); for (let x = 0; x < AREA_W; x += 10) r(ox + x, GY, 1, 16, '#948b80'); r(ox, GY + 8, AREA_W, 1, '#948b80'); }
+    else if (a.ground === 'night') { r(ox, GY, AREA_W, 16, '#2a2440'); for (let x = 2; x < AREA_W; x += 8) r(ox + x, GY + 4, 3, 1, '#5b3b4a'); }
+    else if (a.ground === 'sand') { r(ox, GY, AREA_W, 16, '#f1d9a0'); for (let x = 1; x < AREA_W; x += 5) r(ox + x, GY + 3 + (x % 7), 1, 1, '#d9bd7c'); }
+    else { r(ox, GY, AREA_W, 16, '#5aa64a'); for (let x = 1; x < AREA_W; x += 4) r(ox + x, GY + 2 + (x % 9), 1, 1, '#3f8a3a'); }
+
+    switch (i) {
+      case 0: // Home Town: houses, poles, wires, a red mailbox
+        cloud(ox + 20, 8); cloud(ox + 90, 12);
+        house(ox + 6, 28, 20, '#f3e3c3', '#c0504d'); house(ox + 46, 24, 24, '#dfe7ef', '#3b6ea8'); house(ox + 84, 30, 18, '#f5d0b5', '#5a6e3a');
+        pole(ox + 38); pole(ox + 118); wires(ox, AREA_W); r(ox + 76, GY - 7, 3, 7, '#d9372b'); break;
+      case 1: // Train Crossing: train on the embankment, crossing signal + barrier, rails
+        r(ox, 41, AREA_W, 2, '#4b5563'); r(ox, 43, AREA_W, 13, '#7a9a5a');
+        r(ox + 4, 28, 96, 12, '#eceff1'); r(ox + 4, 35, 96, 2, '#2e8b57'); r(ox + 4, 39, 96, 1, '#9ca3af');
+        for (let k = 0; k < 9; k++) r(ox + 8 + k * 10, 30, 6, 4, '#7cc4f5');
+        r(ox + 100, 28, 3, 12, '#cbd5e1');
+        r(ox + 70, 28, 2, 28, '#e5e7eb'); r(ox + 66, 25, 10, 2, '#facc15'); r(ox + 66, 25, 2, 2, '#111'); r(ox + 74, 25, 2, 2, '#111');
+        r(ox + 65, 33, 12, 4, '#111827');
+        for (let k = 0; k < 10; k++) r(ox + 72 + k * 3, 44, 3, 2, k % 2 ? '#111827' : '#facc15');
+        r(ox + 104, GY + 3, 2, 13, '#3f3f46'); r(ox + 114, GY + 3, 2, 13, '#3f3f46'); pole(ox + 20); wires(ox, AREA_W); break;
+      case 2: // Sakura High: school with clock, gate, cherry trees
+        r(ox + 20, 18, 86, 38, '#efe6d2'); r(ox + 18, 16, 90, 2, '#b9a98b');
+        for (let row = 0; row < 3; row++) for (let k = 0; k < 9; k++) r(ox + 24 + k * 9, 22 + row * 10, 6, 6, '#9ad1f5');
+        r(ox + 58, 8, 10, 9, '#efe6d2'); r(ox + 60, 10, 6, 5, '#ffffff'); r(ox + 62, 11, 1, 3, '#111'); r(ox + 62, 13, 2, 1, '#111');
+        r(ox + 12, 40, 3, 16, '#8a8a8a'); r(ox + 112, 40, 3, 16, '#8a8a8a');
+        sakura(ox + 0); sakura(ox + 104); break;
+      case 3: // Konbini: striped sign, lit window, vending machines
+        cloud(ox + 50, 7);
+        r(ox + 28, 26, 66, 30, '#f8fafc'); r(ox + 28, 26, 66, 3, '#2563eb'); r(ox + 28, 29, 66, 2, '#22c55e'); r(ox + 28, 31, 66, 2, '#f97316');
+        r(ox + 32, 35, 58, 18, '#c8ecff'); for (let k = 0; k < 4; k++) r(ox + 32, 39 + k * 4, 58, 1, '#7aa7c7');
+        r(ox + 56, 35, 10, 21, '#9fd8f7'); r(ox + 60, 35, 1, 21, '#6b93ad');
+        r(ox + 100, 37, 8, 19, '#dc2626'); r(ox + 101, 39, 6, 6, '#fef3c7'); r(ox + 109, 37, 8, 19, '#2563eb'); r(ox + 110, 39, 6, 6, '#fef3c7');
+        pole(ox + 10); wires(ox, AREA_W); break;
+      case 4: { // Akihabara: tall buildings with vertical signs
+        const B = [[0, 26, 44, '#475569'], [28, 22, 52, '#64748b'], [52, 30, 40, '#334155'], [84, 20, 54, '#52606f'], [106, 22, 38, '#3b4656']];
+        B.forEach(([x, w, h, col], k) => {
+          r(ox + x, GY - h, w, h, col);
+          for (let yy = GY - h + 4; yy < GY - 6; yy += 6) for (let xx = 3; xx < w - 3; xx += 5) r(ox + x + xx, yy, 2, 3, '#fde68a');
+          r(ox + x + 1, GY - h + 4, 4, Math.min(24, h - 10), ['#ef4444', '#facc15', '#22d3ee', '#a855f7', '#22c55e'][k]);
+        });
+        break; }
+      case 5: // Shibuya: big screen, buildings, crowd
+        r(ox, 14, 30, 42, '#4b5563'); r(ox + 34, 10, 50, 46, '#374151'); r(ox + 88, 18, 40, 38, '#4b5563');
+        r(ox + 40, 14, 38, 20, '#0f172a');
+        for (let yy = 38; yy < 52; yy += 5) for (let xx = 0; xx < AREA_W; xx += 6) if (!(xx > 38 && xx < 80 && yy < 36)) r(ox + xx + 2, yy, 2, 2, '#cbd5e1');
+        [8, 18, 30, 96, 108, 120].forEach((x, k) => person(ox + x, ['#ef4444', '#3b82f6', '#111827', '#f59e0b', '#10b981', '#8b5cf6'][k])); break;
+      case 6: // Rice Fields: mountains, paddies, scarecrow, poles
+        stepTri(ox + 30, 48, 18, '#6b8fb8', 1.6); stepTri(ox + 90, 48, 22, '#5a7fa8', 1.5); cloud(ox + 10, 9); cloud(ox + 70, 6);
+        r(ox, 46, AREA_W, 10, '#7cc04f'); for (let x = 0; x < AREA_W; x += 3) r(ox + x, 47 + (x % 2) * 4, 1, 3, '#4d8a2a');
+        r(ox, 52, AREA_W, 1, '#9ad3f0');
+        r(ox + 82, 34, 1, 14, '#6b4226'); r(ox + 78, 38, 9, 1, '#6b4226'); r(ox + 80, 32, 5, 3, '#facc15'); r(ox + 80, 35, 5, 4, '#2563eb');
+        pole(ox + 40); pole(ox + 110); wires(ox, AREA_W); break;
+      case 7: // Shrine Steps: forest, steps, torii, stone lanterns
+        r(ox, 20, AREA_W, 36, '#2f5d3a');
+        for (let k = 0; k < 8; k++) pine(ox + k * 16 + 2, 26);
+        for (let k = 0; k < 7; k++) r(ox + 56 + k * 4, GY - 4 - k * 4, 40 - k * 4, 4, k % 2 ? '#b8b0a6' : '#a8a29e');
+        torii(ox + 8); torii(ox + 34, 0.85);
+        [100, 118].forEach(x => { r(ox + x, GY - 12, 6, 2, '#9ca3af'); r(ox + x + 1, GY - 10, 4, 4, '#d1d5db'); r(ox + x + 2, GY - 6, 2, 6, '#9ca3af'); }); break;
+      case 8: // Summer Festival: moon, stalls, lantern string
+        r(ox + 104, 6, 7, 7, '#fef9c3'); r(ox + 106, 6, 2, 2, '#fde68a');
+        for (let k = 0; k < 4; k++) {
+          const x = ox + 4 + k * 31; r(x, 36, 26, 4, '#f8fafc'); for (let s = 0; s < 26; s += 4) r(x + s, 36, 2, 4, '#dc2626');
+          r(x + 1, 40, 1, 8, '#7c2d12'); r(x + 24, 40, 1, 8, '#7c2d12'); r(x, 46, 26, 10, '#7c2d12'); r(x + 3, 42, 20, 3, '#fbbf24');
+        }
+        for (let x = 0; x < AREA_W; x++) r(ox + x, 22 + Math.round(2 * Math.sin(Math.PI * ((x % 32) / 32))), 1, 1, '#1f1b2e'); break;
+      case 9: // Beach Episode: ocean, parasol, sun
+        r(ox + 98, 8, 9, 9, '#fff59d'); r(ox, 40, AREA_W, 16, '#1e88e5'); r(ox, 40, AREA_W, 1, '#90caf9'); r(ox, 48, AREA_W, 1, '#42a5f5');
+        r(ox + 64, 38, 1, 18, '#9ca3af'); for (let k = 0; k < 5; k++) for (let s = 0; s < 20 - k * 4; s += 4) r(ox + 56 + k * 2 + s, 34 + k, 2, 1, (s / 4) % 2 ? '#ffffff' : '#ef4444');
+        r(ox + 20, GY + 2, 10, 4, '#fb7185'); break;
+      case 10: // Mt. Fuji: big mountain, snow cap, lake, pines
+        for (let k = 0; k < 40; k++) { const w = Math.round(12 + k * 2.6); r(ox + 64 - w / 2, 14 + k, w, 1, k < 9 ? '#f8fafc' : k < 12 && k % 2 ? '#f8fafc' : '#5b6ba8'); }
+        r(ox, 50, AREA_W, 6, '#4f7fb8'); r(ox + 40, 52, 48, 1, '#aab7d8');
+        pine(ox + 4, GY); pine(ox + 14, GY); pine(ox + 110, GY); pine(ox + 120, GY); break;
+      case 11: // Sunset Hill: big sun, hill, lone tree, bench, goal flag
+        for (let k = 0; k < 12; k++) { const w = Math.round(2 * Math.sqrt(144 - (k - 11) ** 2)); r(ox + 66 - w / 2, 26 + k, w, 1, '#ffd27f'); }
+        for (let k = 0; k < 10; k++) r(ox + 20 + k * 3, GY - k, AREA_W - 40 - k * 6, 1, '#4f9a44');
+        r(ox + 44, 30, 3, 18, '#5b3a1e'); r(ox + 36, 22, 20, 9, '#2f7a3a'); r(ox + 39, 19, 14, 4, '#3d8f46');
+        r(ox + 70, 44, 14, 2, '#7c4a2d'); r(ox + 71, 46, 1, 3, '#5b3a1e'); r(ox + 82, 46, 1, 3, '#5b3a1e');
+        r(ox + 104, 30, 1, 26, '#e5e7eb'); for (let yy = 0; yy < 6; yy++) for (let xx = 0; xx < 10; xx++) r(ox + 105 + xx, 30 + yy, 1, 1, (xx + yy) % 2 ? '#111827' : '#ffffff'); break;
+    }
+  });
+  return (tripWorld = c);
+}
+// Anime student, facing right. 3-step walk cycle.
+const STUDENT_TOP = ['..KKKK.', '.KKKKKK', '.KSSSK.', '..SKSS.', '...SS..', '.WWWWW.', 'WWRWWW.', '.WWWWWS', '.NNNNN.', '.NN.NN.'];
+const STUDENT_LEGS = [['.S..S..', '.D..D..'], ['..SS...', '..DD...'], ['S....S.', 'D....D.']];
+const STUDENT_PAL = { K: '#2b2d42', S: '#f6cfa6', W: '#f8fafc', R: '#e5484d', N: '#1e3a8a', D: '#111827' };
+
+function AnimeTrip({ pts }) {
+  const ref = useRef(null), labelRef = useRef(null);
+  const target = useRef(tripX(pts)); target.current = tripX(pts);
+  const shown = useRef(Math.max(TRIP_START_X, tripX(pts) - 10));
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const ctx = c.getContext('2d'), world = getTripWorld();
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raf, last = performance.now(), t = 0, step = 0, stepAcc = 0, lastArea = -1;
+    let cam = Math.max(0, Math.min(WORLD_W - TRIP_VIEW_W, shown.current - TRIP_VIEW_W * 0.38));
+    const px = (x, y, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); };
+    const draw = now => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+      const diff = target.current - shown.current, moving = Math.abs(diff) > 0.4;
+      if (reduce) shown.current = target.current;
+      else if (moving) shown.current += Math.sign(diff) * Math.min(Math.abs(diff), Math.max(45, Math.abs(diff) / 1.4) * dt);
+      stepAcc += dt; if (stepAcc > (moving ? 0.12 : 0.5)) { stepAcc = 0; step++; }
+      const camT = Math.max(0, Math.min(WORLD_W - TRIP_VIEW_W, shown.current - TRIP_VIEW_W * 0.38));
+      cam += (camT - cam) * Math.min(1, dt * 5);
+      const cx = Math.round(cam);
+      ctx.drawImage(world, cx, 0, TRIP_VIEW_W, TRIP_H, 0, 0, TRIP_VIEW_W, TRIP_H);
+      const inView = (wx, w = 0) => wx + w >= cx && wx <= cx + TRIP_VIEW_W;
+      const tick = Math.floor(t * 4);
+      // Area 1: crossing lights alternate.
+      if (inView(AREA_W + 60, 20)) { const on = tick % 2; px(AREA_W + 67 - cx, 34, on ? '#ef4444' : '#450a0a'); px(AREA_W + 68 - cx, 34, on ? '#ef4444' : '#450a0a'); px(AREA_W + 73 - cx, 34, on ? '#450a0a' : '#ef4444'); px(AREA_W + 74 - cx, 34, on ? '#450a0a' : '#ef4444'); }
+      // Area 2: falling sakura petals.
+      if (inView(2 * AREA_W, AREA_W)) for (let k = 0; k < 14; k++) { const wx = 2 * AREA_W + ((k * 37 + t * 9) % AREA_W), wy = (k * 17 + t * 11) % GY; px(wx - cx + Math.round(Math.sin(t * 2 + k) * 2), wy, k % 3 ? '#f9a8d4' : '#fdf2f8'); }
+      // Area 4: blinking sign pixels.
+      if (inView(4 * AREA_W, AREA_W)) for (let k = 0; k < 10; k++) if ((k + tick) % 3 === 0) px(4 * AREA_W + ((k * 29) % AREA_W) - cx, 14 + ((k * 13) % 36), ['#f472b6', '#22d3ee', '#facc15'][k % 3]);
+      // Area 5: the big screen cycles colors.
+      if (inView(5 * AREA_W + 40, 38)) { const cols = ['#22d3ee', '#f472b6', '#facc15', '#a3e635']; ctx.fillStyle = cols[Math.floor(t * 1.5) % 4]; ctx.fillRect(5 * AREA_W + 42 - cx, 16, 34, 16); ctx.fillStyle = '#ffffff'; ctx.fillRect(5 * AREA_W + 46 - cx + (tick % 20), 22, 6, 4); }
+      // Area 8: lanterns glow, fireworks burst.
+      if (inView(8 * AREA_W, AREA_W)) {
+        for (let k = 0; k < 16; k++) { const wx = 8 * AREA_W + 4 + k * 8, wy = 23 + Math.round(2 * Math.sin(Math.PI * (((wx - 8 * AREA_W) % 32) / 32))); ctx.fillStyle = (k + tick) % 5 ? '#f97316' : '#fde047'; ctx.fillRect(wx - cx, wy, 2, 3); }
+        const cyc = (t % 2.4) / 2.4, fx = 8 * AREA_W + 30 + (Math.floor(t / 2.4) * 41) % 70, fy = 12;
+        if (cyc < 0.7) { const rad = cyc * 14; for (let a = 0; a < 12; a++) px(fx + Math.cos(a / 12 * 6.283) * rad - cx, fy + Math.sin(a / 12 * 6.283) * rad * 0.8, ['#fde047', '#f472b6', '#38e1ff'][Math.floor(t / 2.4) % 3]); }
+      }
+      // Area 9: waves roll in.
+      if (inView(9 * AREA_W, AREA_W)) for (let k = 0; k < 12; k++) { ctx.fillStyle = '#e0f2fe'; ctx.fillRect(9 * AREA_W + ((k * 23 + t * 10) % AREA_W) - cx, 42 + (k % 3) * 4, 4, 1); }
+      // The student.
+      const sx = Math.round(shown.current - cx) - 3, bob = !moving && step % 2 ? 1 : 0, top = GY - 12 + bob;
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(sx, GY + 1, 7, 1);
+      STUDENT_TOP.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') { ctx.fillStyle = STUDENT_PAL[row[i]]; ctx.fillRect(sx + i, top + j, 1, 1); } });
+      const legs = STUDENT_LEGS[moving ? [0, 1, 2, 1][step % 4] : 0];
+      legs.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') { ctx.fillStyle = STUDENT_PAL[row[i]]; ctx.fillRect(sx + i, top + 10 + j, 1, 1); } });
+      // Area name banner.
+      const area = Math.max(0, Math.min(AREAS.length - 1, Math.floor(shown.current / AREA_W)));
+      if (area !== lastArea && labelRef.current) { lastArea = area; labelRef.current.textContent = `${area + 1}/${AREAS.length} · ${AREAS[area].jp} ${AREAS[area].name}`; }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const i = areaIndexAt(pts), here = AREAS[i], next = AREAS[i + 1];
+  const toNext = next ? Math.ceil(ptsToReach(i + 1) - pts) : 0;
+  return (
+    <div className="grid gap-3">
+      <div className="relative border-2 border-black/70 overflow-hidden bg-[#7ec8f2]">
+        <canvas ref={ref} width={TRIP_VIEW_W} height={TRIP_H} className="pixel-canvas" role="img"
+          aria-label={`Side-scrolling pixel scene. Your traveler is at ${here.name}, area ${i + 1} of ${AREAS.length}.`} />
+        <span ref={labelRef} className="absolute left-2 top-2 px-1.5 py-0.5 bg-black/65 text-white text-xs sm:text-sm pointer-events-none" />
+      </div>
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+        <div>
+          <div className="font-px text-[9px] text-muted">NOW AT</div>
+          <div className="text-lg leading-tight mt-0.5">{here.jp} <span className="text-sm text-muted">{here.name}</span></div>
+        </div>
+        {next ? (
+          <div>
+            <div className="font-px text-[9px] text-muted">NEXT AREA</div>
+            <div className="text-base leading-tight mt-0.5">{next.jp} <span className="text-sm text-muted">{next.name}</span></div>
+            <div className="text-xs text-sea mt-0.5 tnum">{toNext} pts to go</div>
+          </div>
+        ) : <div className="font-px text-[10px] text-[#ffd23f] blink">YOU REACHED SUNSET HILL!</div>}
+        <div className="flex gap-[3px] ml-auto" aria-hidden="true">
+          {AREAS.map((a, j) => <span key={j} className={`w-2.5 h-2.5 ${j <= i ? 'bg-[#ffd23f]' : 'bg-white/15'}`} title={a.name} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+function TimerRing({ left, total }) {
+  const R = 20, C = 2 * Math.PI * R, f = Math.max(0, left / total);
+  const urgent = left <= 8;
+  return (
+    <div className={`relative w-14 h-14 shrink-0 ${urgent ? 'tick-urgent' : ''}`} role="timer" aria-label={`${Math.ceil(left)} seconds left`}>
+      <svg viewBox="0 0 48 48" className="w-full h-full -rotate-90">
+        <circle cx="24" cy="24" r={R} fill="none" stroke="#1d3753" strokeWidth="4" />
+        <circle cx="24" cy="24" r={R} fill="none" stroke={urgent ? '#ef4b5a' : '#38e1ff'} strokeWidth="4" strokeLinecap="round"
+          strokeDasharray={C} strokeDashoffset={C * (1 - f)} style={{ transition: 'stroke-dashoffset .1s linear' }} />
+      </svg>
+      <span className={`absolute inset-0 grid place-items-center font-mono text-sm font-bold tnum ${urgent ? 'text-miss' : 'text-fg'}`}>{Math.ceil(left)}</span>
+    </div>
+  );
+}
+
+function AbyssSearch({ mode, onSubmit, disabled, resetKey }) {
+  const chars = mode === 'chars';
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState([]);
+  const [hi, setHi] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const reqId = useRef(0);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    setQ(''); setResults([]); setError('');
+    if (!disabled && inputRef.current) inputRef.current.focus({ preventScroll: true });
+  }, [resetKey]);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setResults([]); setLoading(false); return; }
+    const id = ++reqId.current;
+    setLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const list = await (chars ? searchCharacters(term) : searchAnime(term));
+        if (id !== reqId.current) return;
+        setResults(list); setHi(0); setError('');
+      } catch (e) {
+        if (id === reqId.current) { setError(e.message); setResults([]); }
+      } finally { if (id === reqId.current) setLoading(false); }
+    }, 420);
+    return () => clearTimeout(t);
+  }, [q, chars]);
+
+  const submit = x => { if (x && !disabled) onSubmit(x); };
+  const onKey = e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(results.length - 1, h + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, h - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); submit(results[hi]); }
+  };
+
+  return (
+    <div className="relative">
+      <Icon.search className="w-4 h-4 text-dim absolute left-4 top-6 -translate-y-1/2 pointer-events-none" />
+      <input id="abyss-input" ref={inputRef} value={q} disabled={disabled} autoComplete="off" spellCheck="false"
+        onChange={e => setQ(e.target.value)} onKeyDown={onKey}
+        placeholder={chars ? 'Type a character name, then pick them…' : 'Type an anime, then pick it…'}
+        className="w-full h-12 rounded-full bg-raised/90 border border-line focus:border-sea/70 pl-11 pr-10 text-[15px] placeholder:text-dim outline-none transition" />
+      {loading && <span className="absolute right-4 top-6 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-dim border-t-sea animate-spin" />}
+      {(results.length > 0 || error) && (
+        <ul className="mt-2 rounded-xl bg-[#0b1c2e] border border-line shadow-2xl shadow-black/60 max-h-80 overflow-auto py-1" role="listbox">
+          {error && <li className="px-4 py-3 text-sm text-miss">{error}</li>}
+          {results.map((x, i) => {
+            const img = chars ? x.image && x.image.medium : x.coverImage && x.coverImage.medium;
+            const title = chars ? x.name.full : aniTitle(x);
+            const sub = chars
+              ? [charShow(x) || 'No anime listed', x.name.native].filter(Boolean).join(' · ')
+              : [x.title && x.title.english && x.title.romaji !== x.title.english ? x.title.romaji : null, x.format && x.format.replace('_', ' '), aniYear(x)].filter(Boolean).join(' · ');
+            return (
+              <li key={x.id} role="option" aria-selected={i === hi}
+                onMouseDown={e => { e.preventDefault(); submit(x); }} onMouseEnter={() => setHi(i)}
+                className={`flex items-center gap-3 px-3 py-2 cursor-pointer ${i === hi ? 'bg-raised' : ''}`}>
+                <img src={img} alt="" className={`w-9 h-12 object-cover bg-raised shrink-0 ${chars ? 'rounded-lg' : 'rounded'}`} loading="lazy" />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold truncate">{title}</div>
+                  <div className="text-xs text-muted truncate">{sub}</div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const MODE_LABEL = { anime: 'Anime trip', chars: 'Character trip' };
+function aniShare(dive) {
+  const head = `Anime Atlas · ${dive.mode === 'chars' ? 'Characters' : 'Anime'} · ${POOLS[dive.pool || 'standard'].label} · ${dive.kind === 'daily' ? `Daily #${dayNumber(dive.date)}` : 'Random trip'}`;
+  const row = dive.prompts.map((_, i) => { const a = dive.answers[i]; return a && a.status === 'hit' ? zoneByKey(a.zone).emoji : '❌'; }).join('');
+  const pts = dive.answers.reduce((s, a) => s + ((a && a.pts) || 0), 0);
+  return [head, row, `${fmtNum(pts)} pts · made it to ${AREAS[areaIndexAt(pts)].jp} ${bandFor(pts)} (${areaIndexAt(pts) + 1}/${AREAS.length}) 🗾`].join('\n');
+}
+const dailyKey = (mode, pool, date) => `aa4-daily:${mode}:${pool}:${date}`;
+function PoolPicker({ pool, setPool, locked }) {
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Answer pool">
+        {POOL_KEYS.map(k => {
+          const on = pool === k;
+          return (
+            <button key={k} id={`pool-${k}`} role="radio" aria-checked={on} disabled={locked && !on} onClick={() => !locked && setPool(k)}
+              className={`h-9 px-3 border-2 text-xs font-bold transition ${on ? 'border-[#ffd23f] bg-[#ffd23f]/15 text-[#ffd23f]' : 'border-line text-muted hover:text-fg hover:border-muted disabled:opacity-40'}`}>
+              {POOLS[k].label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-muted">{POOLS[pool].blurb}{POOLS[pool].rank ? '. Answers outside it don’t count, and rarity is ranked inside it.' : '. Every anime on AniList counts, down to the deepest cuts.'}{locked ? ' Locked for this trip.' : ''}</p>
+    </div>
+  );
+}
+
+function AnimeAbyss({ active, onDepth }) {
+  const today = todayStr();
+  const [dive, setDive] = useState(null);
+  const [chill, setChill] = useState(() => LS.get('aa-chill', false));
+  const [timeLeft, setTimeLeft] = useState(PROMPT_SECONDS);
+  const leftRef = useRef(PROMPT_SECONDS);
+  const [msg, setMsg] = useState(null);
+  const [shake, setShake] = useState(0);
+  const [picks, setPicks] = useState({});
+  const [stats, setStats] = useState(() => LS.get('aa-stats3', { dives: 0, best: 0 }));
+  const [confetti, setConfetti] = useState(0);
+  const [starting, setStarting] = useState(null);
+  const [startErr, setStartErr] = useState('');
+  const [honor, setHonor] = useState(null);
+  const shakeRef = useRef(null);
+
+  // Restart the shake animation without remounting the search box (keeps focus and text).
+  useEffect(() => {
+    const el = shakeRef.current;
+    if (!shake || !el) return;
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+  }, [shake]);
+  useEffect(() => LS.set('aa-chill', chill), [chill]);
+  useEffect(() => LS.set('aa-stats3', stats), [stats]);
+  useEffect(() => { if (dive && dive.kind === 'daily') LS.set(dailyKey(dive.mode, dive.pool, dive.date), dive); }, [dive]);
+  const [pool, setPool] = useState(() => { const p = LS.get('aa-pool', 'standard'); return POOLS[p] ? p : 'standard'; });
+  const [, setCutsTick] = useState(0);
+  useEffect(() => LS.set('aa-pool', pool), [pool]);
+  useEffect(() => { loadPoolCuts().then(() => setCutsTick(t => t + 1)); }, []);
+  const divePool = (dive && dive.pool) || pool;
+
+  const total = dive ? dive.answers.reduce((s, a) => s + ((a && a.pts) || 0), 0) : 0;
+  const areaIdx = areaIndexAt(total);
+  useEffect(() => { onDepth && onDepth(0); }, []);
+
+  const resetTimer = () => { leftRef.current = PROMPT_SECONDS; setTimeLeft(PROMPT_SECONDS); };
+  const resolve = ans => setDive(d => {
+    if (!d || d.phase !== 'prompt') return d;
+    const answers = [...d.answers]; answers[d.idx] = ans;
+    return { ...d, answers, phase: 'reveal' };
+  });
+
+  // Countdown, paused while you're on the music game or in chill mode.
+  useEffect(() => {
+    if (!dive || dive.phase !== 'prompt' || chill || !active) return;
+    const end = Date.now() + leftRef.current * 1000;
+    const t = setInterval(() => {
+      const left = Math.max(0, (end - Date.now()) / 1000);
+      leftRef.current = left; setTimeLeft(left);
+      if (left <= 0) { clearInterval(t); resolve({ status: 'miss', reason: 'time' }); }
+    }, 100);
+    return () => clearInterval(t);
+  }, [dive && dive.idx, dive && dive.phase, dive && dive.seed, chill, active]);
+
+  // Example answers after each prompt, drawn from the trip's pool.
+  useEffect(() => {
+    if (!dive || dive.phase !== 'reveal') return;
+    const key = dive.seed + ':' + dive.idx;
+    if (picks[key]) return;
+    setPicks(p => ({ ...p, [key]: { loading: true } }));
+    fetchPicks(dive.prompts[dive.idx], dive.pool || 'standard')
+      .then(r => setPicks(p => ({ ...p, [key]: r })))
+      .catch(e => setPicks(p => ({ ...p, [key]: { error: e.message } })));
+  }, [dive && dive.phase, dive && dive.idx, dive && dive.seed]);
+
+  const start = async (mode, kind) => {
+    setStartErr('');
+    if (kind === 'daily') {
+      const saved = LS.get(dailyKey(mode, pool, today), null);
+      if (saved) { setDive(saved); resetTimer(); setMsg(null); return; }
+    }
+    setStarting(mode + ':' + kind);
+    try {
+      const seed = kind === 'daily' ? today : 'r' + Date.now();
+      const prompts = await genDive(mode, seed, pool);
+      setDive({ mode, kind, pool, date: today, seed, prompts, answers: [], idx: 0, phase: 'prompt' });
+      setMsg(null); resetTimer();
+    } catch (e) { setStartErr(e.message || 'Could not start a dive.'); }
+    finally { setStarting(null); }
+  };
+
+  const submit = x => {
+    if (!dive || dive.phase !== 'prompt') return;
+    const spec = dive.prompts[dive.idx];
+    const P = buildPrompt(spec);
+    if (dive.answers.some(a => a && a.media && a.media.id === x.id)) { setMsg('You already used that one this trip.'); setShake(s => s + 1); return; }
+    const pl = dive.pool || 'standard';
+    if (!(P.chars ? charInPool(x, pl) : mediaInPool(x, pl))) {
+      setHonor(null); setShake(s => s + 1);
+      setMsg(P.chars
+        ? `${x.name.full}'s shows are outside the ${POOLS[pl].label} pool (${POOLS[pl].blurb.toLowerCase()}). Deeper cuts count in ${pl === 'mainstream' ? 'Standard or Unrestricted' : 'Unrestricted'}.`
+        : `${aniTitle(x)} is outside the ${POOLS[pl].label} pool (${POOLS[pl].blurb.toLowerCase()}, it has ${fmtNum(x.popularity || 0)} fans). Deeper cuts count in ${pl === 'mainstream' ? 'Standard or Unrestricted' : 'Unrestricted'}.`);
+      return;
+    }
+    if (!P.test(x)) { setMsg(whyNot(spec, x)); setShake(s => s + 1); setHonor(P.trait ? x : null); return; }
+    accept(x, false);
+  };
+  const accept = (x, onHonor) => {
+    if (!dive || dive.phase !== 'prompt') return;
+    const isChars = dive.mode === 'chars';
+    const z = zoneFor(isChars ? x.favourites || 0 : x.popularity || 0, isChars, dive.pool || 'standard');
+    setMsg(null); setHonor(null);
+    resolve({ status: 'hit', zone: z.key, pts: z.pts, honor: onHonor, media: isChars ? slimChar(x) : slimMedia(x) });
+    if (z.pts >= 85) setConfetti(c => c + 1);
+  };
+  const skip = () => { setMsg(null); setHonor(null); resolve({ status: 'miss', reason: 'skip' }); };
+  const advance = () => {
+    if (!dive) return;
+    resetTimer(); setMsg(null); setHonor(null);
+    if (dive.idx + 1 >= dive.prompts.length) {
+      if (!dive.counted) setStats(s => ({ dives: s.dives + 1, best: Math.max(s.best, total) }));
+      setDive({ ...dive, phase: 'done', counted: true });
+    } else setDive({ ...dive, idx: dive.idx + 1, phase: 'prompt' });
+  };
+
+  const header = (
+    <header className="flex items-end gap-3 flex-wrap">
+      <div className="mr-auto">
+        <h1 className="font-display font-extrabold text-2xl tracking-tight leading-none">
+          <span className="font-px text-lg sm:text-xl" style={{ color: '#ffd23f', textShadow: '3px 3px 0 #e5484d, 6px 6px 0 rgba(0,0,0,.5)' }}>ANIME ATLAS</span>
+        </h1>
+        <p className="text-sm text-muted mt-2">{dive ? `${MODE_LABEL[dive.mode]} · ${POOLS[divePool].label} pool` : 'Everyone names the famous ones. Go off the beaten path.'}</p>
+      </div>
+      <label htmlFor="chill" className="flex items-center gap-2 text-xs font-semibold text-muted cursor-pointer select-none">
+        <input id="chill" type="checkbox" className="accent-[#38e1ff] w-4 h-4" checked={chill} onChange={e => setChill(e.target.checked)} />
+        Chill mode (no timer)
+      </label>
+      {dive && (
+        <button onClick={() => { setDive(null); setMsg(null); resetTimer(); }} title={dive.kind === 'daily' ? 'Your daily progress is saved' : 'Leaving ends this random trip'}
+          className="h-8 px-3 rounded-full border border-line text-xs font-semibold text-muted hover:text-fg hover:border-muted transition">Menu</button>
+      )}
+    </header>
+  );
+
+  /* ---------- Intro ---------- */
+  if (!dive) {
+    const card = (mode, title, blurb, examples) => {
+      const saved = LS.get(dailyKey(mode, pool, today), null);
+      const busy = starting && starting.startsWith(mode);
+      return (
+        <div className="rounded-xl bg-black/20 border border-white/10 p-4 grid gap-3">
+          <div>
+            <p className="font-display font-bold text-lg">{title}</p>
+            <p className="text-sm text-muted mt-1">{blurb}</p>
+            <ul className="mt-2 grid gap-1 text-xs text-[#bcd3ea]">{examples.map(e => <li key={e}>“{e}”</li>)}</ul>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button id={`aa-${mode}-daily`} onClick={() => start(mode, 'daily')} disabled={!!starting}
+              className="h-11 rounded-full bg-sea text-[#03121f] font-bold text-sm hover:brightness-110 disabled:opacity-60 transition shadow-[0_0_24px_-8px_rgba(56,225,255,.9)]">
+              {busy && starting.endsWith('daily') ? 'Packing…' : saved ? (saved.phase === 'done' ? 'See today’s' : 'Resume today’s') : `Today’s #${dayNumber(today)}`}
+            </button>
+            <button id={`aa-${mode}-random`} onClick={() => start(mode, 'random')} disabled={!!starting}
+              className="h-11 rounded-full border border-line glass font-bold text-sm hover:border-muted disabled:opacity-60 transition">
+              {busy && starting.endsWith('random') ? 'Packing…' : 'Random trip'}
+            </button>
+          </div>
+        </div>
+      );
+    };
+    return (
+      <div className="grid gap-5">
+        {header}
+        <section className="glass rounded-2xl border border-line p-5 sm:p-6 grid gap-5 pop">
+          <p className="font-display font-bold text-lg leading-snug" style={{ textWrap: 'balance' }}>7 prompts, 30 seconds each. Any answer that fits counts, but the less famous it is, the farther you walk: from your home town, past the train crossing and the school gates, all the way to Sunset Hill.</p>
+          <div className="grid gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-[.14em] text-muted">Answer pool</p>
+            <PoolPicker pool={pool} setPool={setPool} locked={!!starting} />
+          </div>
+          {card('anime', 'Anime trip', `Name shows. ${BANK.filter(b => b.mode === 'anime').length} hand-written prompts, each checked on AniList first so it has 10+ valid answers in your pool.`,
+            ['Name an anime where losing the game means losing your life', "Name a MAPPA anime that isn't Jujutsu Kaisen or Attack on Titan", 'Name an anime whose main character barely leaves their room'])}
+          {card('chars', 'Character trip', `Name characters. ${BANK.filter(b => b.mode === 'chars').length} prompts: looks, personalities and the shows they’re from. Side characters with few favourites score the most.`,
+            ['Name a character with a famously terrible sense of direction', 'Name a male character from a magical girl anime', 'Name an anime character with two different eye colors'])}
+          {starting && <p className="text-xs text-sea -mt-2">Checking today’s prompts against AniList for the {POOLS[pool].label} pool…</p>}
+          {startErr && <p className="text-sm text-miss" role="alert">{startErr}</p>}
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-[10px] uppercase tracking-[.12em] text-muted text-left">
+                <th className="font-bold py-1 pr-2">Rarity</th><th className="font-bold py-1 pr-2">Anime</th><th className="font-bold py-1 pr-2">Characters</th><th className="font-bold py-1 text-right">Points</th>
+              </tr></thead>
+              <tbody>
+                {animeZones(pool).map(z => (
+                  <tr key={z.key} className="border-t border-white/5">
+                    <td className="py-1.5 pr-2 font-semibold whitespace-nowrap" style={{ color: z.color }}><span aria-hidden="true">{z.emoji}</span> {z.name.replace(' Zone', '')}</td>
+                    <td className="py-1.5 pr-2 text-xs text-muted whitespace-nowrap">{z.fans}</td>
+                    <td className="py-1.5 pr-2 text-xs text-muted whitespace-nowrap">{z.favs}</td>
+                    <td className="py-1.5 text-right font-mono font-bold tnum">{z.pts}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {stats.dives > 0 && <p className="text-xs text-muted tnum">{stats.dives} trips · best {fmtNum(stats.best)} pts · farthest: {AREAS[areaIndexAt(stats.best)].jp} {bandFor(stats.best)}</p>}
+        </section>
+      </div>
+    );
+  }
+
+  const isChars = dive.mode === 'chars';
+  const spec = dive.prompts[dive.idx];
+  const P = buildPrompt(spec);
+  const ans = dive.answers[dive.idx];
+  const pk = picks[dive.seed + ':' + dive.idx];
+
+  /* ---------- Done ---------- */
+  if (dive.phase === 'done') {
+    const share = aniShare(dive);
+    return (
+      <div className="grid gap-5">
+        <Confetti fire={confetti} />
+        {header}
+        <section className="glass rounded-2xl border border-line p-5 sm:p-6 grid gap-5 pop">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-muted">{MODE_LABEL[dive.mode]} · {dive.kind === 'daily' ? `daily #${dayNumber(dive.date)}` : 'random'} complete</p>
+            <p className="font-px text-2xl sm:text-3xl tnum mt-3 leading-none text-[#ffd23f]" style={{ textShadow: '3px 3px 0 #e5484d' }}>{fmtNum(total)} PTS</p>
+            <p className="text-base text-muted mt-3">You made it to <span className="text-fg">{AREAS[areaIdx].jp} {AREAS[areaIdx].name}</span> (area {areaIdx + 1} of {AREAS.length})</p>
+          </div>
+          <AnimeTrip pts={total} />
+          <ol className="grid gap-1.5">
+            {dive.prompts.map((pp, i) => {
+              const a = dive.answers[i];
+              const z = a && a.status === 'hit' ? zoneByKey(a.zone) : null;
+              return (
+                <li key={i} className="flex items-center gap-3 rounded-lg px-3 py-2 bg-black/20 border border-white/5 text-sm">
+                  <span className="text-lg w-6 text-center" aria-hidden="true">{z ? z.emoji : '❌'}</span>
+                  <div className="min-w-0">
+                    <div className="text-xs text-muted truncate">{buildPrompt(pp).text}</div>
+                    <div className="font-semibold truncate">{z ? a.media.title + (a.media.sub ? ` (${a.media.sub})` : '') + (a.honor ? ' · honor system' : '') : a && a.reason === 'skip' ? 'Skipped' : "Time's up"}</div>
+                  </div>
+                  <span className="ml-auto font-mono tnum font-bold shrink-0" style={{ color: z ? z.color : '#58708f' }}>{z ? `+${z.pts}` : '0'}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={share} />
+            <button onClick={() => start(dive.mode, 'random')} disabled={!!starting} className="flex-1 min-w-[150px] h-12 rounded-full bg-sea text-[#03121f] font-bold text-sm hover:brightness-110 transition">{starting ? 'Packing…' : 'Another random trip'}</button>
+          </div>
+          <pre className="font-mono text-xs text-muted whitespace-pre-wrap">{share}</pre>
+        </section>
+      </div>
+    );
+  }
+
+  /* ---------- Prompt / reveal ---------- */
+  return (
+    <div className="grid gap-5">
+      <Confetti fire={confetti} />
+      {header}
+      <div className="glass rounded-2xl border border-line p-3 sm:p-4">
+        <AnimeTrip pts={total} />
+      </div>
+
+      <div className="flex gap-1.5 justify-center" aria-label="Prompt progress">
+        {dive.prompts.map((_, i) => {
+          const a = dive.answers[i];
+          const z = a && a.status === 'hit' ? zoneByKey(a.zone) : null;
+          return <span key={i} className={`w-9 h-9 rounded-lg grid place-items-center text-base border ${i === dive.idx ? 'border-sea bg-sea/10' : 'border-line bg-black/20'}`}>{a ? (z ? z.emoji : '❌') : <span className="text-[11px] font-mono text-dim">{i + 1}</span>}</span>;
+        })}
+      </div>
+
+      <section key={dive.seed + dive.idx} className="glass rounded-2xl border border-line p-5 sm:p-6 grid gap-4 pop">
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <span className="text-xs font-bold uppercase tracking-[.14em] text-sea">Prompt {dive.idx + 1} of {dive.prompts.length}</span>
+            <h2 className="font-display font-bold text-xl sm:text-2xl leading-tight mt-1.5" style={{ textWrap: 'balance' }}>{P.text}</h2>
+            <p className="text-xs text-muted mt-1.5">{P.hint}</p>
+          </div>
+          {dive.phase === 'prompt' && !chill && <TimerRing left={timeLeft} total={PROMPT_SECONDS} />}
+        </div>
+
+        {dive.phase === 'prompt' && (
+          <>
+            <div ref={shakeRef}>
+              <AbyssSearch mode={dive.mode} onSubmit={submit} disabled={!active} resetKey={dive.seed + ':' + dive.idx} />
+            </div>
+            {msg && <p className="text-sm text-miss -mt-1" role="alert">{msg}</p>}
+            {honor && (
+              <div className="flex flex-wrap items-center gap-2 -mt-1 text-sm">
+                <span className="text-muted">Sure {honor.name.full} fits?</span>
+                <button id="honor-btn" onClick={() => accept(honor, true)}
+                  className="h-9 px-3 border-2 border-near/70 text-near text-xs font-semibold hover:bg-near/10 transition">Count it anyway (honor system)</button>
+              </div>
+            )}
+            <button onClick={skip} className="justify-self-start h-9 px-4 rounded-full border border-line text-xs font-semibold text-muted hover:text-fg hover:border-muted transition">Skip this prompt</button>
+          </>
+        )}
+
+        {dive.phase === 'reveal' && ans && (
+          <div className="grid gap-4">
+            {ans.status === 'hit' ? (() => {
+              const z = zoneByKey(ans.zone);
+              return (
+                <div className="flex gap-4 items-center rounded-xl p-3 border pop" style={{ borderColor: z.color + '66', background: z.color + '14' }}>
+                  {ans.media.cover && <img src={ans.media.cover} alt="" className={`w-16 h-[88px] object-cover shrink-0 ${isChars ? 'rounded-xl' : 'rounded-md'}`} />}
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold truncate">{ans.media.title}{ans.honor && <span className="text-near text-xs"> · honor system</span>}</div>
+                    <div className="text-xs text-muted tnum truncate">
+                      {isChars ? `${ans.media.sub ? ans.media.sub + ' · ' : ''}${fmtNum(ans.media.pop)} favourites` : `On ${fmtNum(ans.media.pop)} AniList lists${ans.media.year ? ` · ${ans.media.year}` : ''}`}
+                    </div>
+                    <div className="mt-1.5 font-display font-bold" style={{ color: z.color }}>{z.emoji} {z.name}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-display font-extrabold text-2xl tnum" style={{ color: z.color }}>+{z.pts}</div>
+                    <div className="text-[11px] text-muted">pts</div>
+                  </div>
+                </div>
+              );
+            })() : (
+              <div className="rounded-xl p-3 border border-miss/40 bg-miss/10 font-semibold pop">{ans.reason === 'skip' ? 'Skipped. No points, no shame.' : "Time's up! You missed the train."}</div>
+            )}
+            {!(pk && pk.none) && (
+              <div className="grid sm:grid-cols-2 gap-2 text-sm">
+                {!pk || pk.loading ? <p className="text-xs text-muted">Asking the locals what they'd say…</p>
+                  : pk.error ? <p className="text-xs text-dim">Couldn't load example answers ({pk.error}).</p>
+                  : pk.none ? null
+                  : <>
+                    {pk.top && <a href={pk.top.url} target="_blank" rel="noopener noreferrer" className="rounded-lg p-2.5 bg-black/25 border border-white/5 hover:border-white/20 block min-w-0">
+                      <span className="block text-[10px] font-bold uppercase tracking-[.12em] text-muted">Most obvious answer</span>
+                      <span className="block font-semibold truncate mt-0.5">{zoneFor(pk.top.pop, isChars, divePool).emoji} {pk.top.title}{isChars && pk.top.sub ? <span className="text-muted font-normal"> · {pk.top.sub}</span> : null}</span>
+                    </a>}
+                    {pk.deep && <a href={pk.deep.url} target="_blank" rel="noopener noreferrer" className="rounded-lg p-2.5 bg-black/25 border border-white/5 hover:border-white/20 block min-w-0">
+                      <span className="block text-[10px] font-bold uppercase tracking-[.12em] text-muted">A deeper cut</span>
+                      <span className="block font-semibold truncate mt-0.5">{zoneFor(pk.deep.pop, isChars, divePool).emoji} {pk.deep.title}{isChars && pk.deep.sub ? <span className="text-muted font-normal"> · {pk.deep.sub}</span> : null}</span>
+                    </a>}
+                  </>}
+              </div>
+            )}
+            <button id="aa-next" onClick={advance} autoFocus
+              className="h-12 rounded-full bg-sea text-[#03121f] font-bold text-sm hover:brightness-110 transition shadow-[0_0_30px_-8px_rgba(56,225,255,.9)]">
+              {dive.idx + 1 >= dive.prompts.length ? 'End the trip and see results' : 'Keep walking →'}
+            </button>
+          </div>
+        )}
+      </section>
+      <p className="text-[11px] text-dim">Data from AniList. Popularity and favourite counts update live, so zones can shift a little over time.</p>
+    </div>
+  );
+}
+
+/* ================= Shell: backdrop + game switcher ================= */
+function Backdrop({ darkness }) {
+  const bubbles = useMemo(() => {
+    const r = mulberry32(7);
+    return Array.from({ length: 18 }, () => ({ left: r() * 100, size: 4 + r() * 14, dur: 10 + r() * 16, delay: -r() * 26, sway: (r() - 0.5) * 80 }));
+  }, []);
+  return (
+    <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
+      <div className="ray" style={{ left: '10%' }} />
+      <div className="ray" style={{ left: '40%', width: 60, animationDelay: '-3s' }} />
+      <div className="ray" style={{ left: '72%', width: 130, animationDelay: '-6s' }} />
+      <div className="blob w-[420px] h-[420px] bg-sea -top-52 -left-32" />
+      <div className="blob w-[380px] h-[380px] bg-hot top-1/3 -right-44" style={{ animationDelay: '-7s' }} />
+      <div className="blob w-[360px] h-[360px] bg-violet -bottom-40 left-1/4" style={{ animationDelay: '-13s' }} />
+      {bubbles.map((b, i) => (
+        <span key={i} className="bubble" style={{ left: `${b.left}%`, width: b.size, height: b.size, animationDuration: `${b.dur}s`, animationDelay: `${b.delay}s`, '--sway': `${b.sway}px` }} />
+      ))}
+      <div className="absolute inset-0 bg-black transition-opacity duration-[1500ms]" style={{ opacity: darkness }} />
+    </div>
+  );
+}
+
+const GAMES = [
+  { key: 'music', name: 'Half Second', blurb: 'Name the song from a tiny clip', icon: '🎧' },
+  { key: 'anime', name: 'Anime Atlas', blurb: 'Travel Japan with obscure answers', icon: '🗾' }
+];
+function GameSwitch({ game, setGame }) {
+  return (
+    <nav className="pixel grid grid-cols-2 gap-3" aria-label="Games">
+      {GAMES.map(g => {
+        const on = game === g.key;
+        return (
+          <button key={g.key} onClick={() => setGame(g.key)} aria-current={on ? 'page' : undefined}
+            className={`text-left rounded-2xl px-4 py-3 border transition ${on ? 'border-[#ffd23f] bg-[#ffd23f]/10' : 'border-line glass hover:border-muted'}`}>
+            <span className="text-xl" aria-hidden="true">{g.icon}</span>
+            <span className={`block font-px text-[10px] sm:text-xs mt-1.5 ${on ? 'text-[#ffd23f]' : 'text-muted'}`} style={on ? { textShadow: '2px 2px 0 #e5484d' } : undefined}>{g.name.toUpperCase()}</span>
+            <span className="block text-[11px] text-muted leading-snug">{g.blurb}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Root() {
+  const fromHash = () => (location.hash === '#anime' ? 'anime' : 'music');
+  const [game, setGameState] = useState(fromHash);
+  const [depth, setDepth] = useState(0);
+  const setGame = g => {
+    setGameState(g);
+    try { history.replaceState(null, '', g === 'anime' ? '#anime' : location.pathname + location.search); } catch (e) {}
+  };
+  useEffect(() => {
+    const h = () => setGameState(fromHash());
+    window.addEventListener('hashchange', h);
+    return () => window.removeEventListener('hashchange', h);
+  }, []);
+  return (
+    <div className="min-h-full relative" style={{ paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))', paddingRight: 'max(16px, env(safe-area-inset-right, 0px))' }}>
+      <Backdrop darkness={game === 'anime' ? depth * 0.7 : 0} />
+      <div className="relative z-10 max-w-xl mx-auto py-5 sm:py-8 grid gap-5">
+        <GameSwitch game={game} setGame={setGame} />
+        <div hidden={game !== 'music'} className="pixel min-w-0"><MusicGame active={game === 'music'} /></div>
+        <div hidden={game !== 'anime'} className="pixel min-w-0"><AnimeAbyss active={game === 'anime'} onDepth={setDepth} /></div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<Root />);
+</script>
+</body>
+</html>
