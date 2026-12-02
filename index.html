@@ -419,12 +419,21 @@ async function pickDaily(ds) {
   throw lastErr || new Error('No daily song found.');
 }
 
-async function pickEndless(artists, recentIds, hitsOnly) {
+// Everyone credited on a track: the artist field plus "(feat. X)" / "(with X)" in the title.
+function creditedArtists(t) {
+  const names = splitArtists(t.artist);
+  const m = (t.title || '').match(/[(\[](?:feat\.?|ft\.?|featuring|with)\s+([^)\]]+)[)\]]/i);
+  if (m) names.push(...splitArtists(m[1]));
+  return names;
+}
+async function pickEndless(artists, recentIds, hitsOnly, blocked = []) {
   const order = shuffle([...artists], Math.random);
+  const off = blocked.map(b => splitArtists(b).join(' ')).filter(Boolean);
+  const allowed = t => !off.length || !creditedArtists(t).some(n => off.includes(n));
   let lastErr;
   for (const a of order.slice(0, 8)) {
     try {
-      const all = await loadArtistPool(a);
+      const all = (await loadArtistPool(a)).filter(allowed);
       const pool = hitsOnly ? narrow(all, { trending: true }) : all;
       const fresh = pool.filter(t => !recentIds.includes(t.id));
       const list = fresh.length ? fresh : pool;
@@ -944,7 +953,7 @@ function Settings({ hitsOnly, setHitsOnly, allArtists, enabled, setEnabled, cust
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="font-display font-bold text-lg">Artist pool</h2>
-            <p className="text-sm text-muted mt-1">Pick exactly who plays in Endless. Changing these switches you to the "My Picks" category. Daily mode always uses the full default list, so everyone gets the same song.</p>
+            <p className="text-sm text-muted mt-1">Pick exactly who plays in Endless. Artists you turn off never play in any category, not even as a feature. Changing these switches you to the "My Picks" category. Daily mode always uses the full default list, so everyone gets the same song.</p>
           </div>
           <button onClick={onClose} aria-label="Close" className="p-2 -m-2 text-muted hover:text-fg"><Icon.x className="w-5 h-5" /></button>
         </div>
@@ -1022,9 +1031,15 @@ function MusicGame({ active }) {
   const loadId = useRef(0);
   const autoPlay = useRef(false);
   const [cat, setCat] = useState(() => LS.get('hs-cat', 'all'));
-  const poolFor = k => k === 'custom' ? enabled.filter(a => allArtists.includes(a)) : k === 'all' ? allArtists : ARTIST_TAGS[k] || allArtists;
+  // Every category respects the artists turned off in settings (not just My Picks).
+  const poolFor = k => {
+    const base = k === 'custom' || k === 'all' ? allArtists : ARTIST_TAGS[k] || allArtists;
+    return base.filter(a => enabled.includes(a));
+  };
   const poolArtists = poolFor(cat);
   const enabledRef = useRef(poolArtists); enabledRef.current = poolArtists;
+  const blocked = useMemo(() => allArtists.filter(a => !enabled.includes(a)), [allArtists, enabled]);
+  const blockedRef = useRef(blocked); blockedRef.current = blocked;
   useEffect(() => LS.set('hs-cat', cat), [cat]);
   const chooseCat = k => {
     if (k === cat) return;
@@ -1059,8 +1074,9 @@ function MusicGame({ active }) {
         if (saved && saved.track) { t = saved.track; g = saved.guesses || []; s = saved.status || 'playing'; setResult(saved.result || null); }
         else t = await pickDaily(ds);
       } else {
-        const list = enabledRef.current.length ? enabledRef.current : DEFAULT_ARTISTS;
-        t = await pickEndless(list, recent.current, hitsRef.current);
+        const list = enabledRef.current;
+        if (!list.length) throw new Error('Every artist in this category is turned off. Turn some on in Artist settings or pick another category.');
+        t = await pickEndless(list, recent.current, hitsRef.current, blockedRef.current);
         recent.current = [t.id, ...recent.current.filter(x => x !== t.id)].slice(0, 80);
         LS.set('hs-recent', recent.current);
       }
@@ -1073,6 +1089,15 @@ function MusicGame({ active }) {
   }, []);
 
   useEffect(() => { LS.set('hs-mode', mode); loadRound(mode); }, [mode, loadRound]);
+
+  // Closing settings: if the song in play is now by (or features) a turned-off artist, swap it out.
+  const closeSettings = () => {
+    setShowSettings(false);
+    if (mode !== 'endless' || !track || status !== 'playing') return;
+    const off = blocked.map(b => splitArtists(b).join(' '));
+    const outOfPool = !enabledRef.current.length || creditedArtists(track).some(n => off.includes(n));
+    if (outOfPool) loadRound('endless');
+  };
 
   // Save daily progress so a refresh can't reroll it.
   useEffect(() => {
@@ -1282,7 +1307,7 @@ function MusicGame({ active }) {
         </footer>
       </div>
 
-      {showSettings && <Settings hitsOnly={hitsOnly} setHitsOnly={setHitsOnly} allArtists={allArtists} enabled={enabled} setEnabled={setPicks} custom={custom} setCustom={setCustom} onClose={() => setShowSettings(false)} />}
+      {showSettings && <Settings hitsOnly={hitsOnly} setHitsOnly={setHitsOnly} allArtists={allArtists} enabled={enabled} setEnabled={setPicks} custom={custom} setCustom={setCustom} onClose={closeSettings} />}
     </>
   );
 }
