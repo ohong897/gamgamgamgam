@@ -78,7 +78,9 @@
   @keyframes glint { 0%{background-position:0% 50%} 100%{background-position:200% 50%} }
   .xp-fill { background: linear-gradient(90deg,#ff5a1f,#ff3d81,#8b5cf6,#ff5a1f); background-size: 200% 100%; animation: glint 3s linear infinite; }
   .grad-text { background: linear-gradient(90deg,#ff8a3d,#ff3d81 55%,#a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  @media (prefers-reduced-motion: reduce) { .shimmer, .pop, .shake, .float-up, .bob, .blob, .stamp, .xp-fill, .bubble, .ray, .sonar, .tick-urgent { animation: none; } .bubble { display: none; } }
+  @keyframes fadeAway { 0%,40%{opacity:1} 100%{opacity:0} }
+  @media (prefers-reduced-motion: reduce) { .float-up { animation: fadeAway 1.4s linear forwards; transform: translate(-50%,0); } }
+  @media (prefers-reduced-motion: reduce) { .shimmer, .pop, .shake, .bob, .blob, .stamp, .xp-fill, .bubble, .ray, .sonar, .tick-urgent { animation: none; } .bubble { display: none; } }
   :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
   ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: #2a2a31; border-radius: 8px; }
 </style>
@@ -1023,6 +1025,12 @@ function MusicGame({ active }) {
   const [result, setResult] = useState(null);
   const [shake, setShake] = useState(0);
   const [floatPts, setFloatPts] = useState(null);
+  // The "+points" popup always leaves, even if animations are off.
+  useEffect(() => {
+    if (!floatPts) return;
+    const t = setTimeout(() => setFloatPts(f => (f && f.key === floatPts.key ? null : f)), 1600);
+    return () => clearTimeout(t);
+  }, [floatPts]);
   const [confetti, setConfetti] = useState(0);
   const [dailyStats, setDailyStats] = useState(() => LS.get('hs-daily-stats', { played: 0, wins: 0, streak: 0, last: null }));
   const [dailyDate, setDailyDate] = useState(todayStr());
@@ -1065,7 +1073,7 @@ function MusicGame({ active }) {
 
   const loadRound = useCallback(async m => {
     const id = ++loadId.current;
-    setStatus('loading'); setErr(''); setGuesses([]); setTrack(null); setResult(null);
+    setStatus('loading'); setErr(''); setGuesses([]); setTrack(null); setResult(null); setFloatPts(null);
     try {
       let t, g = [], s = 'playing';
       if (m === 'daily') {
