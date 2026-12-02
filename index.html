@@ -2034,6 +2034,95 @@ const STUDENT_TOP = ['..KKKK.', '.KKKKKK', '.KSSSK.', '..SKSS.', '...SS..', '.WW
 const STUDENT_LEGS = [['.S..S..', '.D..D..'], ['..SS...', '..DD...'], ['S....S.', 'D....D.']];
 const STUDENT_PAL = { K: '#2b2d42', S: '#f6cfa6', W: '#f8fafc', R: '#e5484d', N: '#1e3a8a', D: '#111827' };
 
+/* ---------- Chiptune sound effects (Web Audio, no files) ----------
+   Answer jingles grow with how niche the pick is: Tourist Trap = a plain blip,
+   Kitsune Spirit = a full two-octave fanfare with sparkles. */
+const SFX = (() => {
+  let ctx = null, master = null, noiseBuf = null;
+  const state = { on: true };
+  const get = () => {
+    if (!state.on) return null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!ctx) {
+      try { ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.22; master.connect(ctx.destination); }
+      catch (e) { ctx = null; return null; }
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  };
+  const tone = (freq, at, dur, { type = 'square', vol = 0.3, slide = 0, attack = 0.005 } = {}) => {
+    const c = get(); if (!c) return;
+    const t0 = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.03);
+  };
+  const noise = (at, dur, { vol = 0.2, freq = 1500, q = 1, type = 'bandpass' } = {}) => {
+    const c = get(); if (!c) return;
+    if (!noiseBuf) {
+      noiseBuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.6), c.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const t0 = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t0, Math.random() * 0.3); s.stop(t0 + dur + 0.03);
+  };
+  const N = semis => 523.25 * Math.pow(2, semis / 12); // semitones from C5
+  // Footstep color per ground type.
+  const STEP = { street: [2600, 0.035, 0.16], cross: [2900, 0.035, 0.16], stone: [1900, 0.04, 0.18], night: [2300, 0.035, 0.14],
+                 dirt: [520, 0.06, 0.26], sand: [900, 0.09, 0.12], grass: [1300, 0.05, 0.14] };
+  let foot = 0;
+  return {
+    state,
+    unlock() { get(); },
+    // tier 0..4 = Tourist Trap .. Kitsune Spirit
+    answer(tier) {
+      tier = Math.max(0, Math.min(4, tier | 0));
+      const arps = [[0, 7], [0, 4, 7], [0, 4, 7, 12], [0, 4, 7, 12, 16], [0, 4, 7, 12, 16, 19, 24]];
+      const notes = arps[tier], base = tier * 2, gap = tier >= 3 ? 0.06 : 0.075;
+      notes.forEach((s, i) => tone(N(s + base), i * gap, 0.13, { type: tier >= 2 ? 'square' : 'triangle', vol: tier >= 2 ? 0.22 : 0.34 }));
+      const end = notes.length * gap;
+      if (tier >= 1) tone(N(base + (tier >= 3 ? 24 : 12)), end, 0.22 + tier * 0.1, { type: 'triangle', vol: 0.3 });
+      if (tier >= 2) tone(N(base - 24), 0, end + 0.25, { type: 'triangle', vol: 0.32 });
+      if (tier >= 3) { // sparkles
+        const sp = [0, 7, 12, 4, 16, 9, 19, 12, 24, 16];
+        for (let k = 0; k < (tier === 4 ? 10 : 5); k++) tone(N(base + 24 + sp[k]), end + 0.06 + k * 0.055, 0.09, { type: 'sine', vol: 0.16 });
+        noise(end, 0.35, { freq: 7000, vol: 0.06, type: 'highpass' });
+      }
+      if (tier === 4) { // held victory chord + gong-ish thump
+        [12, 16, 19, 24].forEach(s => tone(N(base + s), end + 0.62, 0.7, { type: 'square', vol: 0.09, attack: 0.02 }));
+        tone(N(base - 12), end + 0.62, 0.7, { type: 'triangle', vol: 0.35 });
+        noise(end + 0.62, 0.6, { freq: 5000, vol: 0.08, type: 'highpass' });
+      }
+    },
+    wrong() { tone(N(-14), 0, 0.12, { vol: 0.22, slide: 0.75 }); tone(N(-19), 0.11, 0.22, { vol: 0.22, slide: 0.6 }); },
+    miss() { [0, -4, -7, -12].forEach((s, i) => tone(N(s - 3), i * 0.1, 0.14, { type: 'triangle', vol: 0.32 })); },
+    step(ground) {
+      const [f, d, v] = STEP[ground] || STEP.street;
+      foot ^= 1;
+      noise(0, d, { freq: f * (foot ? 1 : 0.86), q: 1.4, vol: v });
+    },
+    arrive() { tone(N(7), 0, 0.09, { type: 'triangle', vol: 0.3 }); tone(N(14), 0.085, 0.09, { type: 'triangle', vol: 0.3 }); tone(N(19), 0.17, 0.2, { type: 'triangle', vol: 0.3 }); },
+    tick(n) { tone(n <= 3 ? N(12) : N(7), 0, 0.05, { vol: 0.1 }); },
+    // frac 0..1 = how far the trip got
+    finish(frac) {
+      const scale = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 19, 24];
+      const n = 3 + Math.round(Math.max(0, Math.min(1, frac)) * 9);
+      for (let i = 0; i < n; i++) tone(N(scale[i] - 12), i * 0.07, 0.12, { type: 'square', vol: 0.18 });
+      const end = n * 0.07;
+      [0, 4, 7, 12].forEach(s => tone(N(s + (frac >= 0.95 ? 12 : 0)), end, 0.8, { type: 'triangle', vol: 0.22 }));
+      if (frac >= 0.95) for (let k = 0; k < 8; k++) tone(N(24 + [0, 4, 7, 12][k % 4]), end + 0.1 + k * 0.07, 0.1, { type: 'sine', vol: 0.15 });
+    }
+  };
+})();
+// The audio context can only start after a click or key press.
+if (typeof window !== 'undefined') ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => SFX.state.on && SFX.unlock(), { capture: true, passive: true }));
+
 function AnimeTrip({ pts }) {
   const ref = useRef(null), labelRef = useRef(null);
   const target = useRef(tripX(pts)); target.current = tripX(pts);
@@ -2043,14 +2132,25 @@ function AnimeTrip({ pts }) {
     const ctx = c.getContext('2d'), world = getTripWorld();
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf, last = performance.now(), t = 0, step = 0, stepAcc = 0, lastArea = -1;
+    const mountTarget = target.current; // the small walk-in on mount stays silent
+    const earned = () => target.current !== mountTarget;
     let cam = Math.max(0, Math.min(WORLD_W - TRIP_VIEW_W, shown.current - TRIP_VIEW_W * 0.38));
     const px = (x, y, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); };
     const draw = now => {
       const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
       const diff = target.current - shown.current, moving = Math.abs(diff) > 0.4;
-      if (reduce) shown.current = target.current;
+      if (reduce) {
+        // No walk animation with reduced motion: the traveler jumps, so play a few quick steps instead.
+        if (moving && earned()) { const g = AREAS[Math.max(0, Math.min(AREAS.length - 1, Math.floor(target.current / AREA_W)))].ground; for (let k = 0; k < 4; k++) setTimeout(() => SFX.step(g), k * 130); }
+        shown.current = target.current;
+      }
       else if (moving) shown.current += Math.sign(diff) * Math.min(Math.abs(diff), Math.max(45, Math.abs(diff) / 1.4) * dt);
-      stepAcc += dt; if (stepAcc > (moving ? 0.12 : 0.5)) { stepAcc = 0; step++; }
+      stepAcc += dt;
+      if (stepAcc > (moving ? 0.12 : 0.5)) {
+        stepAcc = 0; step++;
+        // Footstep on each planted foot (frames 0 and 2 of the 4-frame cycle), sound depends on the ground.
+        if (moving && !reduce && earned() && step % 2 === 0) SFX.step(AREAS[Math.max(0, Math.min(AREAS.length - 1, Math.floor(shown.current / AREA_W)))].ground);
+      }
       const camT = Math.max(0, Math.min(WORLD_W - TRIP_VIEW_W, shown.current - TRIP_VIEW_W * 0.38));
       cam += (camT - cam) * Math.min(1, dt * 5);
       const cx = Math.round(cam);
@@ -2081,6 +2181,7 @@ function AnimeTrip({ pts }) {
       legs.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') { ctx.fillStyle = STUDENT_PAL[row[i]]; ctx.fillRect(sx + i, top + 10 + j, 1, 1); } });
       // Area name banner.
       const area = Math.max(0, Math.min(AREAS.length - 1, Math.floor(shown.current / AREA_W)));
+      if (area !== lastArea && lastArea >= 0 && area > lastArea) SFX.arrive();
       if (area !== lastArea && labelRef.current) { lastArea = area; labelRef.current.textContent = `${area + 1}/${AREAS.length} · ${AREAS[area].jp} ${AREAS[area].name}`; }
       raf = requestAnimationFrame(draw);
     };
@@ -2257,6 +2358,10 @@ function AnimeAbyss({ active, onDepth }) {
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
   }, [shake]);
   useEffect(() => LS.set('aa-chill', chill), [chill]);
+  const [sfx, setSfx] = useState(() => LS.get('aa-sfx', true));
+  useEffect(() => LS.set('aa-sfx', sfx), [sfx]);
+  // Sounds only while Anime Atlas is the game on screen.
+  useEffect(() => { SFX.state.on = !!(sfx && active); }, [sfx, active]);
   useEffect(() => LS.set('aa-stats3', stats), [stats]);
   useEffect(() => { if (dive && dive.kind === 'daily') LS.set(dailyKey(dive.mode, dive.pool, dive.date), dive); }, [dive]);
   const [pool, setPool] = useState(() => { const p = LS.get('aa-pool', 'standard'); return POOLS[p] ? p : 'standard'; });
@@ -2280,10 +2385,13 @@ function AnimeAbyss({ active, onDepth }) {
   useEffect(() => {
     if (!dive || dive.phase !== 'prompt' || chill || !active) return;
     const end = Date.now() + leftRef.current * 1000;
+    let lastSec = Math.ceil(leftRef.current);
     const t = setInterval(() => {
       const left = Math.max(0, (end - Date.now()) / 1000);
       leftRef.current = left; setTimeLeft(left);
-      if (left <= 0) { clearInterval(t); resolve({ status: 'miss', reason: 'time' }); }
+      const sec = Math.ceil(left);
+      if (sec !== lastSec) { lastSec = sec; if (sec >= 1 && sec <= 5) SFX.tick(sec); }
+      if (left <= 0) { clearInterval(t); SFX.miss(); resolve({ status: 'miss', reason: 'time' }); }
     }, 100);
     return () => clearInterval(t);
   }, [dive && dive.idx, dive && dive.phase, dive && dive.seed, chill, active]);
@@ -2319,16 +2427,16 @@ function AnimeAbyss({ active, onDepth }) {
     if (!dive || dive.phase !== 'prompt') return;
     const spec = dive.prompts[dive.idx];
     const P = buildPrompt(spec);
-    if (dive.answers.some(a => a && a.media && a.media.id === x.id)) { setMsg('You already used that one this trip.'); setShake(s => s + 1); return; }
+    if (dive.answers.some(a => a && a.media && a.media.id === x.id)) { SFX.wrong(); setMsg('You already used that one this trip.'); setShake(s => s + 1); return; }
     const pl = dive.pool || 'standard';
     if (!(P.chars ? charInPool(x, pl) : mediaInPool(x, pl))) {
-      setHonor(null); setShake(s => s + 1);
+      SFX.wrong(); setHonor(null); setShake(s => s + 1);
       setMsg(P.chars
         ? `${x.name.full}'s shows are outside the ${POOLS[pl].label} pool (${POOLS[pl].blurb.toLowerCase()}). Deeper cuts count in ${pl === 'mainstream' ? 'Standard or Unrestricted' : 'Unrestricted'}.`
         : `${aniTitle(x)} is outside the ${POOLS[pl].label} pool (${POOLS[pl].blurb.toLowerCase()}, it has ${fmtNum(x.popularity || 0)} fans). Deeper cuts count in ${pl === 'mainstream' ? 'Standard or Unrestricted' : 'Unrestricted'}.`);
       return;
     }
-    if (!P.test(x)) { setMsg(whyNot(spec, x)); setShake(s => s + 1); setHonor(P.trait ? x : null); return; }
+    if (!P.test(x)) { SFX.wrong(); setMsg(whyNot(spec, x)); setShake(s => s + 1); setHonor(P.trait ? x : null); return; }
     accept(x, false);
   };
   const accept = (x, onHonor) => {
@@ -2336,14 +2444,16 @@ function AnimeAbyss({ active, onDepth }) {
     const isChars = dive.mode === 'chars';
     const z = zoneFor(isChars ? x.favourites || 0 : x.popularity || 0, isChars, dive.pool || 'standard');
     setMsg(null); setHonor(null);
+    SFX.answer(Math.max(0, ZONES.findIndex(q => q.key === z.key)));
     resolve({ status: 'hit', zone: z.key, pts: z.pts, honor: onHonor, media: isChars ? slimChar(x) : slimMedia(x) });
     if (z.pts >= 85) setConfetti(c => c + 1);
   };
-  const skip = () => { setMsg(null); setHonor(null); resolve({ status: 'miss', reason: 'skip' }); };
+  const skip = () => { SFX.miss(); setMsg(null); setHonor(null); resolve({ status: 'miss', reason: 'skip' }); };
   const advance = () => {
     if (!dive) return;
     resetTimer(); setMsg(null); setHonor(null);
     if (dive.idx + 1 >= dive.prompts.length) {
+      SFX.finish(total / MAX_PTS);
       if (!dive.counted) setStats(s => ({ dives: s.dives + 1, best: Math.max(s.best, total) }));
       setDive({ ...dive, phase: 'done', counted: true });
     } else setDive({ ...dive, idx: dive.idx + 1, phase: 'prompt' });
@@ -2361,6 +2471,11 @@ function AnimeAbyss({ active, onDepth }) {
         <input id="chill" type="checkbox" className="accent-[#38e1ff] w-4 h-4" checked={chill} onChange={e => setChill(e.target.checked)} />
         Chill mode (no timer)
       </label>
+      <button id="aa-sfx" onClick={() => { const on = !sfx; setSfx(on); SFX.state.on = on && !!active; if (on) SFX.answer(2); }}
+        aria-pressed={sfx} title={sfx ? 'Sound effects on (click to mute)' : 'Sound effects off (click to turn on)'}
+        className={`h-8 px-3 rounded-full border text-xs font-semibold transition ${sfx ? 'border-[#ffd23f] text-[#ffd23f]' : 'border-line text-muted hover:text-fg hover:border-muted'}`}>
+        {sfx ? '🔊 Sound' : '🔇 Muted'}
+      </button>
       {dive && (
         <button onClick={() => { setDive(null); setMsg(null); resetTimer(); }} title={dive.kind === 'daily' ? 'Your daily progress is saved' : 'Leaving ends this random trip'}
           className="h-8 px-3 rounded-full border border-line text-xs font-semibold text-muted hover:text-fg hover:border-muted transition">Menu</button>
