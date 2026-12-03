@@ -1349,7 +1349,11 @@ const pickR = (rng, arr) => arr[Math.floor(rng() * arr.length)];
 const normStudio = s => s.toLowerCase().replace(/studio/g, '').replace(/[^a-z0-9]/g, '');
 const aniTitle = m => (m && m.title && (m.title.english || m.title.romaji)) || 'Unknown';
 const aniYear = m => (m && (m.seasonYear || (m.startDate && m.startDate.year))) || null;
-const hasTag = (m, tags) => (m.tags || []).some(t => tags.includes(t.name) && t.rank >= TAG_MIN_RANK && !t.isMediaSpoiler);
+// Answers count with a tag at 30%+, spoiler tags included (players have usually seen the show).
+// The stricter 60% is only used to pick prompts that have plenty of answers.
+const ANSWER_TAG_RANK = 30;
+const hasTag = (m, tags) => (m.tags || []).some(t => tags.includes(t.name) && t.rank >= ANSWER_TAG_RANK);
+const hasAnyGenre = (m, ...g) => g.some(x => (m.genres || []).includes(x));
 const studiosOf = m => ((m.studios && m.studios.nodes) || []).map(s => s.name);
 const hasStudio = (m, s) => studiosOf(m).some(n => normStudio(n) === normStudio(s));
 const mainChars = m => (m.characters && m.characters.nodes) || [];
@@ -1566,67 +1570,67 @@ const CH = (id, cat, text, o = {}) => ({ id, mode: 'chars', cat, text, ...o });
 const notTitle = rx => Object.assign(m => !rx.test(titleText(m)), { excl: true });
 const BANK = [
   /* ----- Anime: premise ----- */
-  AN('isekai', 'premise', 'Name an anime where the main character gets transported to another world', { tags: ['Isekai'] }),
-  AN('reborn', 'premise', 'Name an anime where someone dies and is reborn as someone (or something) else', { tags: ['Reincarnation'] }),
-  AN('timeloop', 'premise', 'Name an anime where someone is stuck reliving the same stretch of time', { tags: ['Time Loop'], kw: [/time loop/, /\breliv(?:e|es|ing) the same/] }),
-  AN('deathgame', 'premise', 'Name an anime where losing the game means losing your life', { tags: ['Death Game', 'Battle Royale'], kw: [/death game/] }),
-  AN('swap', 'premise', 'Name an anime where two people swap bodies', { tags: ['Body Swapping'], kw: [/swap(?:ped|s)? bodies/, /body[- ]swap/] }),
-  AN('revenge', 'premise', 'Name an anime where the main character is out for revenge', { tags: ['Revenge'], kw: [/\brevenge\b/, /\bvengeance\b/, /\bavenge\b/] }),
-  AN('trapped-game', 'premise', 'Name an anime where the characters are stuck inside a video game world', { tags: ['Virtual World'], kw: [/trapped (?:in|inside) (?:a|an|the) (?:\w+ )?(?:game|mmo)/] }),
-  AN('apocalypse', 'premise', 'Name an anime set after the end of the world', { tags: ['Post-Apocalyptic'] }),
-  AN('survival', 'premise', 'Name an anime where the cast is just trying to stay alive', { tags: ['Survival'] }),
-  AN('timeskip', 'premise', 'Name an anime with a big time skip partway through', { tags: ['Time Skip'] }),
-  AN('amnesia', 'premise', 'Name an anime where someone wakes up with no memories', { tags: ['Amnesia'], kw: [/\bamnesia\b/, /lost (?:all )?(?:of )?(?:his|her|their) memor/] }),
-  AN('powers', 'premise', 'Name an anime where people have superpowers', { tags: ['Super Power', 'Superhero'] }),
-  AN('aliens', 'premise', 'Name an anime where aliens show up', { tags: ['Aliens'] }),
+  AN('isekai', 'premise', 'Name an anime where the main character gets transported to another world', { tags: ['Isekai', 'Reverse Isekai'], kw: [/another world/, /different world/, /parallel world/, /transported (?:in)?to/, /summoned (?:in)?to/, /\bisekai\b/] }),
+  AN('reborn', 'premise', 'Name an anime where someone dies and is reborn as someone (or something) else', { tags: ['Reincarnation'], kw: [/reincarnat/, /\breborn\b/, /born again/] }),
+  AN('timeloop', 'premise', 'Name an anime where someone is stuck reliving the same stretch of time', { tags: ['Time Loop', 'Time Manipulation'], kw: [/time loop/, /\breliv(?:e|es|ing) the same/, /\bloops? back\b/, /return by death/, /rewind(?:s|ing)? time/, /back in time/] }),
+  AN('deathgame', 'premise', 'Name an anime where losing the game means losing your life', { tags: ['Death Game', 'Battle Royale', 'Survival'], kw: [/death game/, /game of death/, /deadly game/, /battle royale/, /\bdie\b[^.]{0,40}\bgame\b|\bgame\b[^.]{0,40}\bdie\b/] }),
+  AN('swap', 'premise', 'Name an anime where two people swap bodies', { tags: ['Body Swapping'], kw: [/swap(?:ped|s)? bodies/, /body[- ]?swap/, /switch(?:ed|es)? bodies/, /trade(?:d)? bodies/] }),
+  AN('revenge', 'premise', 'Name an anime where the main character is out for revenge', { tags: ['Revenge'], kw: [/\brevenge\b/, /\bvengeance\b/, /\bavenge\b/, /\bretribution\b/] }),
+  AN('trapped-game', 'premise', 'Name an anime where the characters are stuck inside a video game world', { tags: ['Virtual World', 'Video Games'], kw: [/trapped (?:in|inside) (?:a|an|the) (?:\w+ )?(?:game|mmo)/, /\bvrmmo/, /\bmmorpg\b/, /virtual reality/, /game world/] }),
+  AN('apocalypse', 'premise', 'Name an anime set after the end of the world', { tags: ['Post-Apocalyptic', 'Dystopian'], kw: [/post-?apocalyp/, /end of the world/, /apocalypse/, /ruins of (?:human )?civilization/] }),
+  AN('survival', 'premise', 'Name an anime where the cast is just trying to stay alive', { tags: ['Survival', 'Death Game', 'Zombie', 'Battle Royale'], kw: [/\bsurviv(?:e|al|ing)\b/, /stay alive/] }),
+  AN('timeskip', 'premise', 'Name an anime with a big time skip partway through', { tags: ['Time Skip'], kw: [/years later/, /time skip/] }),
+  AN('amnesia', 'premise', 'Name an anime where someone wakes up with no memories', { tags: ['Amnesia', 'Memory Manipulation'], kw: [/\bamnesia\b/, /lost (?:all )?(?:of )?(?:his|her|their) memor/, /no memor(?:y|ies)/, /without (?:any )?memor/, /can(?:no|')t remember/] }),
+  AN('powers', 'premise', 'Name an anime where people have superpowers', { tags: ['Super Power', 'Superhero', 'Magic', 'Henshin', 'Time Manipulation'], kw: [/super ?powers?/, /\bquirks?\b/, /special (?:powers?|abilities)/, /supernatural (?:powers?|abilities)/, /\bespers?\b/, /psychic/] }),
+  AN('aliens', 'premise', 'Name an anime where aliens show up', { tags: ['Aliens', 'Space Opera', 'Kaiju'], kw: [/\baliens?\b/, /extra-?terrestrial/, /from (?:another|outer) (?:planet|space)/, /\binvaders?\b/, /\binvasion\b/, /\bufos?\b/, /\bsaiyan/] }),
 
   /* ----- Anime: who it's about ----- */
-  AN('girl-action', 'lead', 'Name an action anime led by a girl', { tags: ['Female Protagonist'], need: m => hasGenre(m, 'Action'), args: 'genre: "Action"' }),
-  AN('antihero', 'lead', 'Name an anime whose main character is an anti-hero', { tags: ['Anti-Hero'] }),
-  AN('adults', 'lead', 'Name an anime where the main cast are all grown adults', { tags: ['Primarily Adult Cast'] }),
-  AN('kids', 'lead', 'Name an anime where the main cast are kids', { tags: ['Primarily Child Cast'] }),
-  AN('elderly', 'lead', 'Name an anime whose main character is elderly', { tags: ['Elderly Protagonist'] }),
-  AN('detective', 'lead', 'Name an anime where someone solves crimes', { tags: ['Detective'], kw: [/\bdetective\b/] }),
-  AN('teacher', 'lead', 'Name an anime where a teacher is a main character', { tags: ['Teacher'] }),
-  AN('shut-in', 'lead', 'Name an anime whose main character barely leaves their room', { tags: ['Hikikomori'], kw: [/hikikomori/, /shut-?in/, /never leaves? (?:his|her|their) room/] }),
-  AN('office', 'lead', 'Name an anime about life at an office job', { tags: ['Work', 'Office', 'Office Lady'] }),
-  AN('animal-cast', 'lead', 'Name an anime where the main cast are animals', { tags: ['Primarily Animal Cast'] }),
+  AN('girl-action', 'lead', 'Name an action anime led by a girl', { tags: ['Female Protagonist'], need: m => hasAnyGenre(m, 'Action', 'Adventure', 'Mecha'), args: 'genre: "Action"' }),
+  AN('antihero', 'lead', 'Name an anime whose main character is an anti-hero', { tags: ['Anti-Hero', 'Villainess', 'Revenge'], kw: [/anti-?hero/] }),
+  AN('adults', 'lead', 'Name an anime where the main cast are all grown adults', { tags: ['Primarily Adult Cast', 'Office Lady', 'Work', 'Office'] }),
+  AN('kids', 'lead', 'Name an anime where the main cast are kids', { tags: ['Primarily Child Cast', 'Kids'], kw: [/elementary school/, /(?:ten|eleven|twelve|nine|10|11|12|9)[- ]year[- ]old/] }),
+  AN('elderly', 'lead', 'Name an anime whose main character is elderly', { tags: ['Elderly Protagonist'], kw: [/\belderly\b/, /old (?:man|woman|lady)/, /grandfather|grandmother|grandpa|grandma/] }),
+  AN('detective', 'lead', 'Name an anime where someone solves crimes', { tags: ['Detective', 'Police', 'Crime'], kw: [/\bdetective\b/, /solv(?:e|es|ing) (?:crimes|cases|the case|murders|mysteries)/, /\binvestigat/, /\bmurders?\b/] }),
+  AN('teacher', 'lead', 'Name an anime where a teacher is a main character', { tags: ['Teacher'], kw: [/\bteacher\b/, /\bsensei\b/, /homeroom/, /\btutor\b/, /\binstructor\b/] }),
+  AN('shut-in', 'lead', 'Name an anime whose main character barely leaves their room', { tags: ['Hikikomori', 'Otaku Culture'], kw: [/hikikomori/, /shut-?in/, /never leaves? (?:his|her|their) (?:room|house|home)/, /\bneet\b/, /recluse/] }),
+  AN('office', 'lead', 'Name an anime about life at an office job', { tags: ['Work', 'Office', 'Office Lady'], kw: [/\boffice\b/, /\bcompany\b/, /salary ?man/, /\bco-?workers?\b/] }),
+  AN('animal-cast', 'lead', 'Name an anime where the main cast are animals', { tags: ['Primarily Animal Cast', 'Anthropomorphism', 'Animals'] }),
 
   /* ----- Anime: vibes ----- */
-  AN('food', 'vibe', 'Name an anime that will make you hungry', { tags: ['Food'] }),
-  AN('iyashikei', 'vibe', 'Name an anime that exists purely to calm you down', { tags: ['Iyashikei'] }),
-  AN('cgdct', 'vibe', 'Name a "cute girls doing cute things" anime', { tags: ['Cute Girls Doing Cute Things'] }),
-  AN('cry', 'vibe', 'Name an anime that is guaranteed to make you cry', { tags: ['Tragedy'] }),
-  AN('parody', 'vibe', 'Name an anime that makes fun of other anime', { tags: ['Parody', 'Satire', 'Meta'] }),
-  AN('found-family', 'vibe', 'Name an anime where a group of strangers become a family', { tags: ['Found Family'] }),
-  AN('horror', 'vibe', 'Name a horror anime that actually scares people', { need: m => hasGenre(m, 'Horror'), args: 'genre: "Horror"' }),
-  AN('psych', 'vibe', 'Name a psychological thriller anime', { need: m => hasGenre(m, 'Psychological', 'Thriller'), args: 'genre: "Psychological"' }),
-  AN('slapstick', 'vibe', 'Name a comedy anime that is pure chaos', { tags: ['Slapstick', 'Surreal Comedy'] }),
+  AN('food', 'vibe', 'Name an anime that will make you hungry', { tags: ['Food', 'Restaurant'], kw: [/\bcook(?:ing|s)?\b/, /\bchef\b/, /\brecipes?\b/, /\brestaurant\b/, /\bfood\b/, /\bmeals?\b/] }),
+  AN('iyashikei', 'vibe', 'Name an anime that exists purely to calm you down', { tags: ['Iyashikei', 'Cute Girls Doing Cute Things', 'Cute Boys Doing Cute Things', 'Rural'], need: m => !hasAnyGenre(m, 'Horror', 'Thriller') }),
+  AN('cgdct', 'vibe', 'Name a "cute girls doing cute things" anime', { tags: ['Cute Girls Doing Cute Things', 'Iyashikei'] }),
+  AN('cry', 'vibe', 'Name an anime that is guaranteed to make you cry', { tags: ['Tragedy', 'Suicide', 'Afterlife', 'Disability'], kw: [/terminal(?:ly)? ill/, /\bdying\b/, /passed away/, /death of/, /\bgrief\b/] }),
+  AN('parody', 'vibe', 'Name an anime that makes fun of other anime', { tags: ['Parody', 'Satire', 'Meta'], kw: [/\bparod/, /\bspoof/] }),
+  AN('found-family', 'vibe', 'Name an anime where a group of strangers become a family', { tags: ['Found Family', 'Adoption', 'Cohabitation'] }),
+  AN('horror', 'vibe', 'Name a horror anime that actually scares people', { tags: ['Body Horror', 'Cosmic Horror', 'Gore', 'Ghost', 'Zombie', 'Curses'], kw: [/\bhorror\b/, /\bterrifying\b/], or: m => hasGenre(m, 'Horror'), probeArgs: 'genre: "Horror"' }),
+  AN('psych', 'vibe', 'Name a psychological thriller anime', { need: m => hasAnyGenre(m, 'Psychological', 'Thriller'), args: 'genre: "Psychological"' }),
+  AN('slapstick', 'vibe', 'Name a comedy anime that is pure chaos', { tags: ['Slapstick', 'Surreal Comedy', 'Parody', 'Satire'], or: m => hasGenre(m, 'Comedy') && (m.format === 'TV_SHORT' || hasTag(m, ['Episodic', 'Denpa', 'Manzai'])) }),
 
   /* ----- Anime: worlds ----- */
-  AN('space', 'world', 'Name an anime set in outer space', { tags: ['Space'] }),
-  AN('cyberpunk', 'world', 'Name a cyberpunk anime', { tags: ['Cyberpunk'] }),
-  AN('pirates', 'world', 'Name an anime with pirates', { tags: ['Pirates'] }),
-  AN('blades', 'world', 'Name an anime with samurai or ninja', { tags: ['Samurai', 'Ninja'] }),
-  AN('vampires', 'world', 'Name an anime with vampires', { tags: ['Vampire'] }),
-  AN('dragons', 'world', 'Name an anime with dragons', { tags: ['Dragons'] }),
-  AN('crime', 'world', 'Name an anime where the mafia or yakuza are involved', { tags: ['Yakuza', 'Mafia'] }),
-  AN('doctors', 'world', 'Name an anime about doctors or medicine', { tags: ['Medicine'] }),
-  AN('countryside', 'world', 'Name an anime set out in the countryside', { tags: ['Rural'] }),
-  AN('zombies', 'world', 'Name an anime with zombies', { tags: ['Zombie'] }),
-  AN('gods', 'world', 'Name an anime where gods walk among the characters', { tags: ['Gods'] }),
-  AN('military', 'world', 'Name an anime about soldiers at war', { tags: ['Military'] }),
+  AN('space', 'world', 'Name an anime set in outer space', { tags: ['Space', 'Space Opera', 'Aliens'], kw: [/outer space/, /\bspace ?ships?\b/, /\bgalax/, /\bstarship/] }),
+  AN('cyberpunk', 'world', 'Name a cyberpunk anime', { tags: ['Cyberpunk', 'Cyborg', 'Dystopian'], kw: [/cyberpunk/, /cyber-?brain/, /\bcyborgs?\b/] }),
+  AN('pirates', 'world', 'Name an anime with pirates', { tags: ['Pirates'], kw: [/\bpirates?\b/, /\bbuccaneer/] }),
+  AN('blades', 'world', 'Name an anime with samurai or ninja', { tags: ['Samurai', 'Ninja', 'Swordplay', 'Assassins'], kw: [/\bsamurai\b/, /\bninjas?\b/, /\bshinobi\b/, /\bronin\b/, /\bswordsm[ae]n\b/] }),
+  AN('vampires', 'world', 'Name an anime with vampires', { tags: ['Vampire'], kw: [/vampir/, /\bghouls?\b/] }),
+  AN('dragons', 'world', 'Name an anime with dragons', { tags: ['Dragons'], kw: [/\bdragons?\b/] }),
+  AN('crime', 'world', 'Name an anime where the mafia or yakuza are involved', { tags: ['Yakuza', 'Mafia', 'Criminal Organization', 'Gangs', 'Triads', 'Crime'], kw: [/\byakuza\b/, /\bmafia\b/, /\bmob(?:ster)?s?\b/, /\bgangs?(?:ters?)?\b/, /\bcartel\b/, /\bsyndicate\b/] }),
+  AN('doctors', 'world', 'Name an anime about doctors or medicine', { tags: ['Medicine', 'Veterinarian'], kw: [/\bdoctors?\b/, /\bsurgeon/, /\bhospital\b/, /\bmedic(?:al|ine)?\b/, /\bnurses?\b/, /\bpharmac/, /\bapothecary\b/] }),
+  AN('countryside', 'world', 'Name an anime set out in the countryside', { tags: ['Rural', 'Agriculture', 'Coastal'], kw: [/countryside/, /\bfarm/, /rural/] }),
+  AN('zombies', 'world', 'Name an anime with zombies', { tags: ['Zombie', 'Necromancy'], kw: [/\bzombies?\b/, /\bundead\b/, /\bthe dead\b/] }),
+  AN('gods', 'world', 'Name an anime where gods walk among the characters', { tags: ['Gods', 'Mythology', 'Angels', 'Religion'], kw: [/\bgods?\b/, /\bgoddess/, /\bdeit(?:y|ies)\b/, /\bshinigami\b/, /\bdivine\b/] }),
+  AN('military', 'world', 'Name an anime about soldiers at war', { tags: ['Military', 'War', 'Tanks', 'Real Robot'], kw: [/\bsoldiers?\b/, /\bwar\b/, /\barmy\b/, /\bmilitary\b/, /\bbattlefield\b/] }),
 
   /* ----- Anime: hobbies and sports ----- */
-  AN('band', 'hobby', 'Name an anime about being in a band', { tags: ['Band'] }),
-  AN('idol', 'hobby', 'Name an idol anime', { tags: ['Idol'] }),
-  AN('team-sport', 'hobby', 'Name an anime about a team sport', { tags: ['Basketball', 'Volleyball', 'Baseball', 'Football', 'Rugby'], probeArgs: 'genre: "Sports"' }),
-  AN('solo-sport', 'hobby', "Name a sports anime where there's no ball", { tags: ['Swimming', 'Cycling', 'Boxing', 'Archery', 'Fencing', 'Skateboarding', 'Martial Arts', 'Wrestling'], need: m => hasGenre(m, 'Sports'), probeArgs: 'genre: "Sports"' }),
-  AN('gamble', 'hobby', 'Name an anime where everything rides on a bet', { tags: ['Gambling'] }),
-  AN('cards', 'hobby', 'Name an anime where card or board games decide everything', { tags: ['Card Battle', 'Board Game', 'Shogi', 'Go', 'Mahjong', 'Karuta'] }),
-  AN('otaku', 'hobby', 'Name an anime about otaku', { tags: ['Otaku Culture'] }),
-  AN('wheels', 'hobby', 'Name an anime about cars or motorcycles', { tags: ['Motorcycles', 'Cars'] }),
-  AN('outdoors', 'hobby', 'Name an anime about camping, fishing or climbing mountains', { tags: ['Camping', 'Fishing', 'Mountaineering'] }),
+  AN('band', 'hobby', 'Name an anime about being in a band', { tags: ['Band', 'Rock Music', 'Metal Music', 'Jazz Music'], kw: [/\bband\b/, /\bguitar/, /\bdrums?\b/, /\bbassist\b/, /light music club/] }),
+  AN('idol', 'hobby', 'Name an idol anime', { tags: ['Idol', 'Vocal Synth', 'VTuber'], kw: [/\bidols?\b/] }),
+  AN('team-sport', 'hobby', 'Name an anime about a team sport', { tags: ['Basketball', 'Volleyball', 'Baseball', 'Football', 'Rugby', 'American Football', 'Handball', 'Lacrosse', 'Ice Sports', 'Cheerleading'], kw: [/\b(?:soccer|football|baseball|basketball|volleyball|rugby|hockey|lacrosse)\b/], probeArgs: 'genre: "Sports"' }),
+  AN('solo-sport', 'hobby', "Name a sports anime where there's no ball", { tags: ['Swimming', 'Cycling', 'Boxing', 'Archery', 'Fencing', 'Skateboarding', 'Martial Arts', 'Wrestling', 'Judo', 'Sumo', 'Athletics', 'Ice Sports', 'Surfing', 'Dancing', 'Acrobatics', 'Ballet', 'Fitness', 'Parkour', 'Mountaineering', 'E-Sports'], kw: [/\b(?:boxing|swimming|cycling|skating|karate|kendo|judo|archery|fencing|wrestling|running|marathon|track)\b/], need: m => hasAnyGenre(m, 'Sports', 'Action') || m.tags && m.tags.some(t => ['Martial Arts', 'Boxing', 'Wrestling'].includes(t.name)), probeArgs: 'genre: "Sports"' }),
+  AN('gamble', 'hobby', 'Name an anime where everything rides on a bet', { tags: ['Gambling', 'Poker', 'Mahjong', 'Death Game'], kw: [/\bgambl/, /\bbets?\b/, /\bwager/, /\bcasino\b/] }),
+  AN('cards', 'hobby', 'Name an anime where card or board games decide everything', { tags: ['Card Battle', 'Board Game', 'Shogi', 'Go', 'Mahjong', 'Karuta', 'Poker', 'Gambling'], kw: [/\bcard games?\b/, /\bduel(?:s|ists?)?\b/, /\bchess\b/, /\bshogi\b/, /\bboard games?\b/] }),
+  AN('otaku', 'hobby', 'Name an anime about otaku', { tags: ['Otaku Culture', 'Cosplay', 'Video Games', 'Chuunibyou', 'Hikikomori'], kw: [/\botaku\b/, /\bmanga artist/, /\bgamers?\b/, /\bcosplay/, /\bnerd\b/, /\bgeek\b/] }),
+  AN('wheels', 'hobby', 'Name an anime about cars or motorcycles', { tags: ['Motorcycles', 'Cars', 'Mopeds'], kw: [/\bcars?\b/, /\bracing\b/, /\bracers?\b/, /\bmotorcycles?\b/, /\bbikers?\b/] }),
+  AN('outdoors', 'hobby', 'Name an anime about camping, fishing or climbing mountains', { tags: ['Camping', 'Fishing', 'Mountaineering', 'Outdoor Activities', 'Wilderness', 'Scuba Diving'], kw: [/\bcamp(?:ing)?\b/, /\bfishing\b/, /\bhiking\b/, /\bclimb(?:ing)?\b/] }),
 
   /* ----- Anime: studios ----- */
   AN('mappa', 'studio', "Name a MAPPA anime that isn't Jujutsu Kaisen or Attack on Titan", { studio: 'MAPPA', need: notTitle(/jujutsu|shingeki|attack on titan/) }),
@@ -1694,7 +1698,7 @@ function bankPrompt(b) {
   if (b.mode === 'anime') {
     const tags = b.tags ? liveTags(b.tags) : null;
     const loose = (tags && tags.length) || b.kw;
-    const test = m => (!loose || (tags && tags.length && hasTag(m, tags)) || (b.kw && textHas(m.description, b.kw)))
+    const test = m => (!loose || (tags && tags.length && hasTag(m, tags)) || (b.kw && textHas(m.description, b.kw)) || (b.or && b.or(m)))
       && (!b.studio || hasStudio(m, b.studio)) && (!b.need || b.need(m));
     const probe = b.studio ? { studio: b.studio }
       : b.probeArgs ? { args: b.probeArgs }
@@ -1702,7 +1706,7 @@ function bankPrompt(b) {
       : tags && tags.length ? { args: [`tag: $v, minimumTagRank: ${TAG_MIN_RANK}`, b.args].filter(Boolean).join(', '), v: ['String', tags[0]] }
       : b.args ? { args: b.args } : null;
     const hint = b.hint || (b.studio ? studioHint(b.studio)
-      : tags && tags.length ? `Counts if AniList tags it (60%+ score, spoiler tags ignored)${b.kw ? ' or its synopsis says so' : ''}.`
+      : tags && tags.length ? `Counts if AniList tags it with something related${b.kw ? ' or its synopsis mentions it' : ''}. Not on AniList, or sure it fits? Count it on the honor system.`
       : 'Checked against AniList: format, dates, episodes, source, score and genres.');
     return { b, text: b.text, hint, tags, test, probe };
   }
@@ -1871,9 +1875,8 @@ function whyNot(spec, x) {
   const title = aniTitle(x);
   if (P.tags && P.tags.length) {
     const t = (x.tags || []).filter(t => P.tags.includes(t.name)).sort((a, c) => c.rank - a.rank)[0];
-    if (t && t.isMediaSpoiler) return `${title} only has “${t.name}” as a spoiler tag on AniList, so it doesn't count.`;
-    if (t && t.rank < TAG_MIN_RANK) return `Close! AniList only rates “${t.name}” at ${t.rank}% for ${title} (needs 60%).`;
-    if (!t) return `AniList doesn't tag ${title} as ${P.tags.length > 1 ? 'any of: ' + P.tags.join(', ') : '“' + P.tags[0] + '”'}, and its synopsis doesn't say so either.`;
+    if (t && t.rank < ANSWER_TAG_RANK) return `Close! AniList only rates “${t.name}” at ${t.rank}% for ${title} (needs ${ANSWER_TAG_RANK}%).`;
+    if (!t && !(b.or && b.or(x))) return `AniList doesn't tag ${title} with ${P.tags.length > 1 ? 'anything like ' + P.tags.slice(0, 4).map(n => '“' + n + '”').join(', ') : '“' + P.tags[0] + '”'}, and its synopsis doesn't mention it either.`;
   }
   if (b.studio && !hasStudio(x, b.studio)) return `${title} was made by ${studiosOf(x).join(', ') || 'a studio AniList doesn’t list'}, not ${b.studio}.`;
   if (b.need && b.need.excl && !b.need(x)) return `${title} is exactly the one this prompt rules out. Dig deeper!`;
@@ -2242,7 +2245,7 @@ function TimerRing({ left, total }) {
   );
 }
 
-function AbyssSearch({ mode, onSubmit, disabled, resetKey }) {
+function AbyssSearch({ mode, onSubmit, onMissing, disabled, resetKey }) {
   const chars = mode === 'chars';
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
@@ -2274,11 +2277,16 @@ function AbyssSearch({ mode, onSubmit, disabled, resetKey }) {
     return () => clearTimeout(t);
   }, [q, chars]);
 
+  const term = q.trim();
+  // Last row: count something AniList doesn't have, on the honor system.
+  const canMissing = !!onMissing && term.length >= 3 && !loading;
+  const rows = results.length + (canMissing ? 1 : 0);
   const submit = x => { if (x && !disabled) onSubmit(x); };
+  const pick = i => { if (disabled) return; if (i < results.length) submit(results[i]); else if (canMissing) onMissing(term); };
   const onKey = e => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(results.length - 1, h + 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(rows - 1, h + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, h - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); submit(results[hi]); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows) pick(hi); }
   };
 
   return (
@@ -2289,7 +2297,7 @@ function AbyssSearch({ mode, onSubmit, disabled, resetKey }) {
         placeholder={chars ? 'Type a character name, then pick them…' : 'Type an anime, then pick it…'}
         className="w-full h-12 rounded-full bg-raised/90 border border-line focus:border-sea/70 pl-11 pr-10 text-[15px] placeholder:text-dim outline-none transition" />
       {loading && <span className="absolute right-4 top-6 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-dim border-t-sea animate-spin" />}
-      {(results.length > 0 || error) && (
+      {(rows > 0 || error) && (
         <ul className="mt-2 rounded-xl bg-[#0b1c2e] border border-line shadow-2xl shadow-black/60 max-h-80 overflow-auto py-1" role="listbox">
           {error && <li className="px-4 py-3 text-sm text-miss">{error}</li>}
           {results.map((x, i) => {
@@ -2310,6 +2318,17 @@ function AbyssSearch({ mode, onSubmit, disabled, resetKey }) {
               </li>
             );
           })}
+          {canMissing && (
+            <li id="abyss-missing" role="option" aria-selected={hi === results.length}
+              onMouseDown={e => { e.preventDefault(); pick(results.length); }} onMouseEnter={() => setHi(results.length)}
+              className={`flex items-center gap-3 px-3 py-2 cursor-pointer border-t border-line/60 ${hi === results.length ? 'bg-raised' : ''}`}>
+              <span className="w-9 h-12 shrink-0 grid place-items-center text-lg bg-raised rounded">?</span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">Not listed? Count “{term}” anyway</div>
+                <div className="text-xs text-muted truncate">Honor system · scores as a Tourist Trap ({ZONES[0].pts} pts)</div>
+              </div>
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -2444,8 +2463,18 @@ function AnimeAbyss({ active, onDepth }) {
         : `${aniTitle(x)} is outside the ${POOLS[pl].label} pool (${POOLS[pl].blurb.toLowerCase()}, it has ${fmtNum(x.popularity || 0)} fans). Deeper cuts count in ${pl === 'mainstream' ? 'Standard or Unrestricted' : 'Unrestricted'}.`);
       return;
     }
-    if (!P.test(x)) { SFX.wrong(); setMsg(whyNot(spec, x)); setShake(s => s + 1); setHonor(P.trait ? x : null); return; }
+    if (!P.test(x)) { SFX.wrong(); setMsg(whyNot(spec, x)); setShake(s => s + 1); setHonor(x); return; }
     accept(x, false);
+  };
+  // Something AniList doesn't have (e.g. Castlevania): counts on the honor system at the lowest tier.
+  const submitMissing = term => {
+    if (!dive || dive.phase !== 'prompt') return;
+    const id = 'x:' + term.trim().toLowerCase();
+    if (dive.answers.some(a => a && a.media && a.media.id === id)) { SFX.wrong(); setMsg('You already used that one this trip.'); setShake(s => s + 1); return; }
+    const z = ZONES[0];
+    setMsg(null); setHonor(null);
+    SFX.answer(0);
+    resolve({ status: 'hit', zone: z.key, pts: z.pts, honor: true, media: { id, title: term.trim(), custom: true, pop: 0 } });
   };
   const accept = (x, onHonor) => {
     if (!dive || dive.phase !== 'prompt') return;
@@ -2630,12 +2659,12 @@ function AnimeAbyss({ active, onDepth }) {
         {dive.phase === 'prompt' && (
           <>
             <div ref={shakeRef}>
-              <AbyssSearch mode={dive.mode} onSubmit={submit} disabled={!active} resetKey={dive.seed + ':' + dive.idx} />
+              <AbyssSearch mode={dive.mode} onSubmit={submit} onMissing={submitMissing} disabled={!active} resetKey={dive.seed + ':' + dive.idx} />
             </div>
             {msg && <p className="text-sm text-miss -mt-1" role="alert">{msg}</p>}
             {honor && (
               <div className="flex flex-wrap items-center gap-2 -mt-1 text-sm">
-                <span className="text-muted">Sure {honor.name.full} fits?</span>
+                <span className="text-muted">Sure {honor.name ? honor.name.full : aniTitle(honor)} fits?</span>
                 <button id="honor-btn" onClick={() => accept(honor, true)}
                   className="h-9 px-3 border-2 border-near/70 text-near text-xs font-semibold hover:bg-near/10 transition">Count it anyway (honor system)</button>
               </div>
@@ -2654,7 +2683,7 @@ function AnimeAbyss({ active, onDepth }) {
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold truncate">{ans.media.title}{ans.honor && <span className="text-near text-xs"> · honor system</span>}</div>
                     <div className="text-xs text-muted tnum truncate">
-                      {isChars ? `${ans.media.sub ? ans.media.sub + ' · ' : ''}${fmtNum(ans.media.pop)} favourites` : `On ${fmtNum(ans.media.pop)} AniList lists${ans.media.year ? ` · ${ans.media.year}` : ''}`}
+                      {ans.media.custom ? 'Not on AniList, so it counts as a Tourist Trap' : isChars ? `${ans.media.sub ? ans.media.sub + ' · ' : ''}${fmtNum(ans.media.pop)} favourites` : `On ${fmtNum(ans.media.pop)} AniList lists${ans.media.year ? ` · ${ans.media.year}` : ''}`}
                     </div>
                     <div className="mt-1.5 font-display font-bold" style={{ color: z.color }}>{z.emoji} {z.name}</div>
                   </div>
